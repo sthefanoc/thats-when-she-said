@@ -17,7 +17,8 @@ export function HowToPlayDialog({ isOpen, onClose }: HowToPlayDialogProps) {
         <p className="font-medium text-[#5c584f]">
           Every day, a fresh line of dialogue from <em>The Office (US)</em> lands on
           your desk. Identify both the <strong>Season</strong> and{' '}
-          <strong>Episode</strong> in <strong>3 attempts</strong>.
+          <strong>Episode</strong> in <strong>3 attempts</strong>, then tackle the{' '}
+          <strong>Bonus Round</strong>!
         </p>
 
         <ol className="list-decimal space-y-2.5 pl-5">
@@ -30,7 +31,8 @@ export function HowToPlayDialog({ isOpen, onClose }: HowToPlayDialogProps) {
             <span className="rounded bg-[#7c2d12] px-1.5 py-0.5 text-[11px] font-bold text-white">
               SPEAKER B
             </span>
-            , etc. so character names don&rsquo;t immediately spoil the season.
+            , etc. so character names don&rsquo;t immediately spoil the season or
+            bonus round.
           </li>
           <li>
             <strong>Expand surrounding context:</strong> Need a clue? Add the{' '}
@@ -44,9 +46,14 @@ export function HowToPlayDialog({ isOpen, onClose }: HowToPlayDialogProps) {
             <strong>Episode</strong> are correct.
           </li>
           <li>
-            <strong>Unlock the full dossier:</strong> Once solved (or after 3
-            attempts), real character names, episode credits, and your locally saved
-            Scranton branch stats are revealed!
+            <strong>Bonus Round — Guess who said that line:</strong> Whether you
+            solve the episode or run out of tries, use the character autocomplete to
+            identify who spoke the first line displayed!
+          </li>
+          <li>
+            <strong>Track dual streaks &amp; share:</strong> Your{' '}
+            <strong>Episode Streak</strong> and <strong>Character Streak</strong> are
+            tracked independently, and both appear in your shareable daily report.
           </li>
         </ol>
 

@@ -12,6 +12,9 @@ import {
   getAnonymizedSpeakerLabel,
   getRevealedLines,
   getTotalLinesRevealed,
+  isBonusRoundPending,
+  isGameFullyCompleted,
+  submitBonusGuess,
   submitGuess,
 } from '../gameEngine';
 
@@ -62,6 +65,8 @@ describe('gameEngine', () => {
     expect(getRevealedLines(state, puzzle)).toHaveLength(1);
     expect(getRevealedLines(state, puzzle)[0].lineIndex).toBe(5);
     expect(getAnonymizedSpeakerLabel('Michael', state.speakerOrder)).toBe('Speaker A');
+    expect(isBonusRoundPending(state)).toBe(false);
+    expect(isGameFullyCompleted(state)).toBe(false);
   });
 
   it('allows adding previous and next lines up to a maximum of 5 extra lines', () => {
@@ -90,11 +95,14 @@ describe('gameEngine', () => {
     expect(getAnonymizedSpeakerLabel('Dwight', state.speakerOrder)).toBe('Speaker D');
   });
 
-  it('checks season and episode on each guess, tracking sentences used per attempt', () => {
+  it('checks season and episode, unlocks bonus round, and builds share summary with bonus outcome', () => {
     const puzzle = createMockPuzzle();
     let state = createInitialGameState(puzzle);
 
-    // Attempt 1: Wrong season (S2E9) — note episode number matches 9, but episodeCorrect must be false!
+    // Cannot submit bonus guess while still playing episode round
+    expect(submitBonusGuess(state, puzzle, 'Michael').error).toMatch(/finish guessing/i);
+
+    // Attempt 1: Wrong season (S2E9)
     const try1 = submitGuess(state, puzzle, 2, 9, 'E-mail Surveillance');
     expect(try1.error).toBeUndefined();
     expect(try1.attempt).toMatchObject({
@@ -129,24 +137,36 @@ describe('gameEngine', () => {
     // Attempt 3: Correct season and episode (S4E9)
     state = addNextLine(state, puzzle);
     const try3 = submitGuess(state, puzzle, 4, 9, 'Dinner Party');
-    expect(try3.attempt).toMatchObject({
-      attemptNumber: 3,
-      linesUsed: 4,
-      seasonCorrect: true,
-      episodeCorrect: true,
-    });
     state = try3.nextState;
     expect(state.status).toBe('won');
     expect(state.attempts).toHaveLength(MAX_ATTEMPTS);
+    expect(isBonusRoundPending(state)).toBe(true);
+    expect(isGameFullyCompleted(state)).toBe(false);
+
+    // Invalid/unknown character name does not burn the bonus guess
+    const invalidBonus = submitBonusGuess(state, puzzle, 'Micheal Typo');
+    expect(invalidBonus.error).toMatch(/select a character/i);
+    expect(invalidBonus.nextState.bonusGuess).toBeNull();
+
+    // Valid bonus guess (full name alias resolves to canonical 'Michael')
+    const validBonus = submitBonusGuess(state, puzzle, 'Michael Scott');
+    expect(validBonus.error).toBeUndefined();
+    expect(validBonus.bonusCorrect).toBe(true);
+    state = validBonus.nextState;
+    expect(state.bonusGuess).toBe('Michael');
+    expect(state.bonusCorrect).toBe(true);
+    expect(isBonusRoundPending(state)).toBe(false);
+    expect(isGameFullyCompleted(state)).toBe(true);
 
     const share = buildShareSummary(state);
     expect(share).toContain("That's When She Said #1");
     expect(share).toContain('Try 1: 📄1/6 🟥🟥');
     expect(share).toContain('Try 2: 📄3/6 🟩🟥');
     expect(share).toContain('Try 3: 📄4/6 🟩🟩');
+    expect(share).toContain('Bonus (Who said it): 🗣️🟩');
   });
 
-  it('transitions to lost status after 3 incorrect attempts', () => {
+  it('transitions to bonus round after 3 failed episode attempts and records missed bonus in share text', () => {
     const puzzle = createMockPuzzle();
     let state = createInitialGameState(puzzle);
 
@@ -156,5 +176,16 @@ describe('gameEngine', () => {
 
     expect(state.status).toBe('lost');
     expect(state.attempts).toHaveLength(3);
+    expect(isBonusRoundPending(state)).toBe(true);
+
+    // Wrong character guess on bonus round
+    const bonusRes = submitBonusGuess(state, puzzle, 'Dwight');
+    expect(bonusRes.bonusCorrect).toBe(false);
+    state = bonusRes.nextState;
+    expect(isGameFullyCompleted(state)).toBe(true);
+
+    const share = buildShareSummary(state);
+    expect(share).toContain('(X/3 tries)');
+    expect(share).toContain('Bonus (Who said it): 🗣️🟥');
   });
 });

@@ -6,11 +6,13 @@ import {
   addNextLine,
   addPreviousLine,
   createInitialGameState,
+  submitBonusGuess,
   submitGuess,
 } from './lib/gameEngine';
 import { fetchDailyPuzzle } from './lib/puzzleLoader';
 import {
-  getEffectiveCurrentStreak,
+  getEffectiveCharacterStreak,
+  getEffectiveEpisodeStreak,
   loadDailyState,
   loadUserStats,
   recordCompletedGame,
@@ -18,6 +20,7 @@ import {
   saveUserStats,
 } from './lib/storage';
 import { AttemptLog } from './components/AttemptLog';
+import { BonusRoundForm } from './components/BonusRoundForm';
 import { EpisodeDossier } from './components/EpisodeDossier';
 import { GuessForm } from './components/GuessForm';
 import { Header } from './components/Header';
@@ -33,6 +36,7 @@ export function App() {
   const [stats, setStats] = useState<UserStats>(() => loadUserStats());
   const [loadError, setLoadError] = useState<string | null>(null);
   const [guessError, setGuessError] = useState<string | null>(null);
+  const [bonusError, setBonusError] = useState<string | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
 
@@ -72,7 +76,6 @@ export function App() {
         setPuzzle(loadedPuzzle);
         setGameState(initialState);
 
-        // If user is brand new (0 games played and 0 attempts today), keep UI clean without auto-popping modals
         if (initialState.status !== 'playing') {
           setStats((prev) => {
             const updated = recordCompletedGame(prev, initialState, loadedPuzzle);
@@ -133,6 +136,7 @@ export function App() {
     }
 
     setGuessError(null);
+    setBonusError(null);
     setGameState(nextState);
     saveDailyState(nextState);
 
@@ -143,7 +147,30 @@ export function App() {
     }
   };
 
-  const activeStreak = getEffectiveCurrentStreak(stats, todayDateKey);
+  const handleSubmitBonusGuess = (characterGuess: string) => {
+    if (!puzzle || !gameState) return;
+    const { nextState, error } = submitBonusGuess(
+      gameState,
+      puzzle,
+      characterGuess,
+    );
+
+    if (error) {
+      setBonusError(error);
+      return;
+    }
+
+    setBonusError(null);
+    setGameState(nextState);
+    saveDailyState(nextState);
+
+    const updatedStats = recordCompletedGame(stats, nextState, puzzle);
+    setStats(updatedStats);
+    saveUserStats(updatedStats);
+  };
+
+  const activeEpisodeStreak = getEffectiveEpisodeStreak(stats, todayDateKey);
+  const activeCharacterStreak = getEffectiveCharacterStreak(stats, todayDateKey);
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -153,7 +180,8 @@ export function App() {
 
       <Header
         puzzleNumber={puzzle?.puzzleNumber ?? null}
-        activeStreak={activeStreak}
+        activeEpisodeStreak={activeEpisodeStreak}
+        activeCharacterStreak={activeCharacterStreak}
         onOpenHelp={() => setHelpOpen(true)}
         onOpenStats={() => setStatsOpen(true)}
       />
@@ -201,6 +229,15 @@ export function App() {
               errorMessage={guessError}
               onClearError={() => setGuessError(null)}
               onSubmitGuess={handleSubmitGuess}
+            />
+
+            <BonusRoundForm
+              key={`bonus-${puzzle.dateKey}`}
+              puzzle={puzzle}
+              gameState={gameState}
+              errorMessage={bonusError}
+              onClearError={() => setBonusError(null)}
+              onSubmitBonusGuess={handleSubmitBonusGuess}
             />
 
             <EpisodeDossier

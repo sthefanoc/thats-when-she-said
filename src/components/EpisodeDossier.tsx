@@ -210,6 +210,7 @@ export function EpisodeDossier({ puzzle, gameState, stats }: EpisodeDossierProps
             stats={stats}
             todayDateKey={puzzle.dateKey}
             gameState={gameState}
+            puzzle={puzzle}
           />
         </div>
       </div>

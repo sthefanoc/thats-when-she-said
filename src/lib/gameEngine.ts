@@ -4,6 +4,7 @@ import type {
   GuessAttempt,
   TranscriptLine,
 } from '../types/game';
+import { isCharacterGuessCorrect, resolveCharacterName } from './characters';
 
 export const MAX_EXTRA_LINES = 5;
 export const MAX_ATTEMPTS = 3;
@@ -18,8 +19,18 @@ export function createInitialGameState(puzzle: DailyPuzzle): DailyGameState {
     speakerOrder: startLine ? [startLine.speaker] : [],
     attempts: [],
     status: 'playing',
+    bonusGuess: null,
+    bonusCorrect: null,
     completedAt: null,
   };
+}
+
+export function isBonusRoundPending(state: DailyGameState): boolean {
+  return state.status !== 'playing' && state.bonusGuess === null;
+}
+
+export function isGameFullyCompleted(state: DailyGameState): boolean {
+  return state.status !== 'playing' && state.bonusGuess !== null;
 }
 
 export function getExtraLinesUsed(state: DailyGameState): number {
@@ -166,6 +177,68 @@ export function submitGuess(
   };
 }
 
+export interface SubmitBonusGuessResult {
+  nextState: DailyGameState;
+  bonusCorrect?: boolean;
+  error?: string;
+}
+
+export function submitBonusGuess(
+  state: DailyGameState,
+  puzzle: DailyPuzzle,
+  rawCharacterGuess: string,
+  nowIso: string = new Date().toISOString(),
+): SubmitBonusGuessResult {
+  if (state.status === 'playing') {
+    return {
+      nextState: state,
+      error: 'Finish guessing the episode before entering the bonus round.',
+    };
+  }
+  if (state.bonusGuess !== null) {
+    return {
+      nextState: state,
+      error: 'Today’s bonus round has already been completed.',
+    };
+  }
+
+  const trimmed = rawCharacterGuess.replace(/\s+/g, ' ').trim();
+  if (!trimmed) {
+    return {
+      nextState: state,
+      error: 'Please enter or select a character name.',
+    };
+  }
+
+  const startingLine = puzzle.lines[puzzle.startLineIndex];
+  const actualSpeaker = startingLine?.speaker ?? '';
+
+  const resolvedFromCatalog = resolveCharacterName(trimmed);
+  const matchesActualDirectly =
+    actualSpeaker.length > 0 &&
+    trimmed.toLowerCase() === actualSpeaker.toLowerCase();
+
+  if (!resolvedFromCatalog && !matchesActualDirectly) {
+    return {
+      nextState: state,
+      error: 'Please select a character from the autocomplete suggestions.',
+    };
+  }
+
+  const canonicalGuess = resolvedFromCatalog ?? actualSpeaker;
+  const bonusCorrect = isCharacterGuessCorrect(canonicalGuess, actualSpeaker);
+
+  return {
+    bonusCorrect,
+    nextState: {
+      ...state,
+      bonusGuess: canonicalGuess,
+      bonusCorrect,
+      completedAt: nowIso,
+    },
+  };
+}
+
 export function buildShareSummary(state: DailyGameState): string {
   const maxLines = 1 + MAX_EXTRA_LINES;
   const outcome =
@@ -179,6 +252,11 @@ export function buildShareSummary(state: DailyGameState): string {
     const epBox = a.episodeCorrect ? '🟩' : '🟥';
     return `Try ${a.attemptNumber}: 📄${a.linesUsed}/${maxLines} ${seasonBox}${epBox}`;
   });
+
+  if (state.bonusCorrect !== null) {
+    const bonusBox = state.bonusCorrect ? '🟩' : '🟥';
+    rows.push(`Bonus (Who said it): 🗣️${bonusBox}`);
+  }
 
   return [header, ...rows].join('\n');
 }

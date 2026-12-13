@@ -46,6 +46,8 @@ export interface DailyGameState {
   speakerOrder: string[];
   attempts: GuessAttempt[];
   status: GameStatus;
+  bonusGuess: string | null;
+  bonusCorrect: boolean | null;
   completedAt: string | null;
 }
 
@@ -56,6 +58,9 @@ export interface CompletedGameRecord {
   linesUsed: number;
   season: number;
   episode: number;
+  bonusAnswered?: boolean;
+  bonusCorrect?: boolean | null;
+  bonusGuess?: string | null;
 }
 
 export interface UserStats {
@@ -65,6 +70,11 @@ export interface UserStats {
   maxStreak: number;
   lastCompletedDateKey: string | null;
   lastWonDateKey: string | null;
+  bonusPlayed: number;
+  bonusWon: number;
+  characterStreak: number;
+  maxCharacterStreak: number;
+  lastCharacterWonDateKey: string | null;
   attemptDistribution: {
     1: number;
     2: number;

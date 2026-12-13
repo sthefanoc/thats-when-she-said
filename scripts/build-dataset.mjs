@@ -48,6 +48,30 @@ function cleanSpoken(line) {
     .trim();
 }
 
+const SPEAKER_FIXES = {
+  abe: 'Gabe',
+  D: 'Dwight',
+  Meridith: 'Meredith',
+  song: 'Song',
+  'Warehouse guy': 'Warehouse Guy',
+  'Old lady': 'Old Lady',
+  'Man on phone': 'Man on Phone',
+  'Vance Refrigeration guy': 'Vance Refrigeration Guy',
+  'CPR trainer': 'CPR Trainer',
+  'Guy at bar': 'Guy At Bar',
+  'Female intern': 'Female Intern',
+  'Gym instructor': 'Gym Instructor',
+};
+
+function normalizeSpeaker(raw) {
+  const cleaned =
+    String(raw || 'Unknown')
+      .replace(/&amp;/g, '&')
+      .replace(/\s+/g, ' ')
+      .trim() || 'Unknown';
+  return SPEAKER_FIXES[cleaned] || cleaned;
+}
+
 // Extract episode metadata from schrute CSV grouped by season in episode order
 const csvRows = rawCsv.trim().split(/\r?\n/);
 const csvMetaBySeason = new Map();
@@ -74,6 +98,7 @@ const genericFiller =
 
 const episodesMeta = [];
 const seasonFiles = new Map();
+const characterCounts = new Map();
 const rawCandidates = [];
 
 const seasonCounters = new Map();
@@ -96,9 +121,12 @@ for (const ep of rawEpisodes) {
   (ep.scenes || []).forEach((scene, sceneIdx) => {
     scene.forEach((entry) => {
       const text = cleanSpoken(entry.line);
-      const speaker = String(entry.character || 'Unknown').trim() || 'Unknown';
+      const speaker = normalizeSpeaker(entry.character);
       if (text.length > 0) {
         lines.push([speaker, text, sceneIdx]);
+        if (speaker !== 'Unknown') {
+          characterCounts.set(speaker, (characterCounts.get(speaker) || 0) + 1);
+        }
       }
     });
   });
@@ -201,9 +229,18 @@ const publicDataDir = path.join(projectRoot, 'public', 'data');
 fs.mkdirSync(srcDataDir, { recursive: true });
 fs.mkdirSync(publicDataDir, { recursive: true });
 
+const characters = [...characterCounts.entries()]
+  .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+  .map(([name]) => name);
+
 fs.writeFileSync(
   path.join(srcDataDir, 'episodes.json'),
   JSON.stringify(episodesMeta, null, 2) + '\n',
+);
+
+fs.writeFileSync(
+  path.join(srcDataDir, 'characters.json'),
+  JSON.stringify(characters, null, 2) + '\n',
 );
 
 for (const [season, epMap] of seasonFiles.entries()) {

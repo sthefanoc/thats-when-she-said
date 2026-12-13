@@ -18,6 +18,8 @@ import {
   getFullContextWindow,
   getRevealedLines,
   getTotalLinesRevealed,
+  isBonusRoundPending,
+  isGameFullyCompleted,
 } from '../lib/gameEngine';
 
 interface TranscriptMemoProps {
@@ -50,7 +52,9 @@ export function TranscriptMemo({
 }: TranscriptMemoProps) {
   const [showFullSceneAfterEnd, setShowFullSceneAfterEnd] = useState(false);
 
-  const isGameOver = gameState.status !== 'playing';
+  const isEpisodeOver = gameState.status !== 'playing';
+  const isBonusPending = isBonusRoundPending(gameState);
+  const isFullyCompleted = isGameFullyCompleted(gameState);
   const extraUsed = getExtraLinesUsed(gameState);
   const extraRemaining = MAX_EXTRA_LINES - extraUsed;
   const totalRevealed = getTotalLinesRevealed(gameState);
@@ -60,7 +64,7 @@ export function TranscriptMemo({
   const allowNext = canAddNextLine(gameState, puzzle);
 
   const displayedLines: TranscriptLine[] =
-    isGameOver && showFullSceneAfterEnd
+    isFullyCompleted && showFullSceneAfterEnd
       ? getFullContextWindow(puzzle)
       : getRevealedLines(gameState, puzzle);
 
@@ -98,7 +102,7 @@ export function TranscriptMemo({
               {totalRevealed} / {1 + MAX_EXTRA_LINES}
             </strong>
           </div>
-          {!isGameOver && (
+          {!isEpisodeOver && (
             <div className="rounded-md border border-[#162642]/20 bg-[#162642]/8 px-2.5 py-1.5 text-xs font-semibold text-[#162642]">
               <span>Attempts left: </span>
               <strong className="font-bold">
@@ -112,9 +116,11 @@ export function TranscriptMemo({
       {/* Extra Lines Budget Bar */}
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[#5c584f]">
         <span>
-          {isGameOver
+          {isFullyCompleted
             ? 'Character names unlocked! Review the dialogue below:'
-            : `Speaker names are anonymized until you finish. Extra lines remaining: ${extraRemaining} of ${MAX_EXTRA_LINES}.`}
+            : isBonusPending
+              ? 'Bonus Round active! Guess who said the first line displayed to unlock character names.'
+              : `Speaker names are anonymized until you finish. Extra lines remaining: ${extraRemaining} of ${MAX_EXTRA_LINES}.`}
         </span>
         <div
           className="flex items-center gap-1.5"
@@ -134,7 +140,7 @@ export function TranscriptMemo({
       </div>
 
       {/* Add Previous Line Control */}
-      {!isGameOver && (
+      {!isEpisodeOver && (
         <div className="mt-4">
           <button
             type="button"
@@ -162,7 +168,7 @@ export function TranscriptMemo({
           const prevLine = idx > 0 ? displayedLines[idx - 1] : null;
           const crossedScene = prevLine !== null && prevLine.scene !== line.scene;
           const isStart = line.lineIndex === puzzle.startLineIndex;
-          const speakerLabel = isGameOver
+          const speakerLabel = isFullyCompleted
             ? line.speaker
             : getAnonymizedSpeakerLabel(line.speaker, gameState.speakerOrder);
           const badgeStyle = getSpeakerStyle(line.speaker, gameState.speakerOrder);
@@ -208,8 +214,8 @@ export function TranscriptMemo({
         })}
       </ol>
 
-      {/* Add Next Line Control (while playing) OR Full Scene Toggle (when completed) */}
-      {!isGameOver ? (
+      {/* Add Next Line Control (while playing) OR Full Scene Toggle (when fully completed) */}
+      {!isEpisodeOver ? (
         <div className="mt-4">
           <button
             type="button"
@@ -225,7 +231,7 @@ export function TranscriptMemo({
             </span>
           </button>
         </div>
-      ) : (
+      ) : isFullyCompleted ? (
         <div className="mt-4 flex justify-end">
           <button
             type="button"
@@ -241,7 +247,7 @@ export function TranscriptMemo({
             </span>
           </button>
         </div>
-      )}
+      ) : null}
     </section>
   );
 }

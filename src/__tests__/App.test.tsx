@@ -41,15 +41,21 @@ const mockPuzzle: DailyPuzzle = {
   ],
 };
 
-describe('App full daily flow', () => {
+describe('App full daily flow with bonus round', () => {
   beforeEach(() => {
     window.localStorage.clear();
     vi.restoreAllMocks();
     vi.spyOn(puzzleLoader, 'fetchDailyPuzzle').mockResolvedValue(mockPuzzle);
   });
 
-  it('anonymizes speakers, expands lines, logs attempts, and reveals full dossier & stats on win', async () => {
+  it('keeps speakers masked until bonus round is completed, supports character autocomplete, tracks separate streaks, and shares bonus result', async () => {
     const user = userEvent.setup();
+    const writeTextMock = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: writeTextMock },
+      configurable: true,
+    });
+
     render(<App />);
 
     await waitFor(() => {
@@ -86,20 +92,98 @@ describe('App full daily flow', () => {
     await user.selectOptions(screen.getByLabelText(/^episode$/i), '9');
     await user.click(screen.getByRole('button', { name: /submit guess/i }));
 
-    // Complete Episode Info & User Stats Summary revealed!
+    // Bonus round now appears BEFORE unmasking speakers!
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: /guess who said that line/i }),
+      ).toBeInTheDocument();
+    });
+
+    // Speaker names in the transcript remain masked during the bonus round so the answer isn't spoiled
+    expect(screen.queryByText('Paul Feig')).not.toBeInTheDocument();
+    expect(screen.queryByText('Michael')).not.toBeInTheDocument();
+
+    // Type in character autocomplete textbox and select "Michael" from suggestions
+    const characterInput = screen.getByRole('combobox', { name: /character name/i });
+    await user.type(characterInput, 'Mich');
+
+    const michaelOption = await screen.findByRole('option', {
+      name: /Michael Scott/i,
+    });
+    await user.click(michaelOption);
+    expect(characterInput).toHaveValue('Michael');
+
+    await user.click(screen.getByRole('button', { name: /submit bonus guess/i }));
+
+    // Complete Episode Info, unmasked character names, dual streaks & share button revealed!
     await waitFor(() => {
       expect(
         screen.getByText(/Season 4, Episode 9: “Dinner Party”/i),
       ).toBeInTheDocument();
     });
 
+    expect(screen.getByText(/Bonus Round Correct!/i)).toBeInTheDocument();
     expect(screen.getByText('Paul Feig')).toBeInTheDocument();
     expect(screen.getByText('Gene Stupnitsky, Lee Eisenberg')).toBeInTheDocument();
     // Character names unmasked in transcript
     expect(screen.getByText('Michael')).toBeInTheDocument();
     expect(screen.getByText('Jim')).toBeInTheDocument();
     expect(screen.getByText('Jan')).toBeInTheDocument();
-    // Stats summary displays 100% win rate
-    expect(screen.getByText('100%')).toBeInTheDocument();
+
+    // Separate Episode Streak & Character Streak fields displayed
+    expect(screen.getByText('Episode Streak')).toBeInTheDocument();
+    expect(screen.getByText('Character Streak')).toBeInTheDocument();
+    expect(screen.getByTestId('episode-streak-value')).toHaveTextContent('1');
+    expect(screen.getByTestId('character-streak-value')).toHaveTextContent('1');
+
+    // Shareable report includes bonus round outcome
+    await user.click(screen.getByRole('button', { name: /share results/i }));
+    expect(writeTextMock).toHaveBeenCalledTimes(1);
+    const sharedText = String(writeTextMock.mock.calls[0]?.[0] ?? '');
+    expect(sharedText).toContain("That's When She Said #1");
+    expect(sharedText).toContain('Bonus (Who said it): 🗣️🟩');
+  });
+
+  it('triggers bonus round even after failing all 3 episode attempts and tracks character streak independently', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Sometimes I will just stand here and watch television for hours/i),
+      ).toBeInTheDocument();
+    });
+
+    // Fail 3 episode attempts
+    await user.selectOptions(screen.getByLabelText(/season/i), '1');
+    await user.selectOptions(screen.getByLabelText(/^episode$/i), '1');
+    await user.click(screen.getByRole('button', { name: /submit guess/i }));
+
+    await user.selectOptions(screen.getByLabelText(/^episode$/i), '2');
+    await user.click(screen.getByRole('button', { name: /submit guess/i }));
+
+    await user.selectOptions(screen.getByLabelText(/^episode$/i), '3');
+    await user.click(screen.getByRole('button', { name: /submit guess/i }));
+
+    // Bonus round still triggers!
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: /guess who said that line/i }),
+      ).toBeInTheDocument();
+    });
+
+    const characterInput = screen.getByRole('combobox', { name: /character name/i });
+    await user.type(characterInput, 'Dwight');
+    await user.click(
+      await screen.findByRole('option', { name: /Dwight Schrute/i }),
+    );
+    await user.click(screen.getByRole('button', { name: /submit bonus guess/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Bonus Round Missed/i)).toBeInTheDocument();
+    });
+
+    expect(screen.getByTestId('episode-streak-value')).toHaveTextContent('0');
+    expect(screen.getByTestId('character-streak-value')).toHaveTextContent('0');
   });
 });

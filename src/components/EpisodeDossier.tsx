@@ -1,0 +1,184 @@
+import {
+  Award,
+  Calendar,
+  Clapperboard,
+  FileWarning,
+  PenTool,
+  Star,
+  UserCheck,
+} from 'lucide-react';
+import type { DailyGameState, DailyPuzzle, UserStats } from '../types/game';
+import { formatDisplayDate } from '../lib/dateUtils';
+import { MAX_EXTRA_LINES, getTotalLinesRevealed } from '../lib/gameEngine';
+import { StatsPanel } from './StatsPanel';
+
+interface EpisodeDossierProps {
+  puzzle: DailyPuzzle;
+  gameState: DailyGameState;
+  stats: UserStats;
+}
+
+export function EpisodeDossier({ puzzle, gameState, stats }: EpisodeDossierProps) {
+  if (gameState.status === 'playing') {
+    return null;
+  }
+
+  const won = gameState.status === 'won';
+  const { episodeMeta } = puzzle;
+  const startingLine = puzzle.lines[puzzle.startLineIndex];
+  const sentencesUsed = getTotalLinesRevealed(gameState);
+
+  return (
+    <section className="overflow-hidden rounded-lg border-2 border-[#162642] bg-[#fcfbf7] shadow-lg">
+      {/* Outcome Banner */}
+      <div
+        className={`px-5 py-4 sm:px-6 ${
+          won
+            ? 'border-b-2 border-[#c88a18] bg-[#162642] text-white'
+            : 'border-b-2 border-[#991b1b] bg-[#fee2e2] text-[#7f1d1d]'
+        }`}
+      >
+        <div className="flex items-start gap-3.5">
+          <div
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 ${
+              won
+                ? 'border-[#fae27a] bg-[#fae27a]/15 text-[#fae27a]'
+                : 'border-[#991b1b]/40 bg-white text-[#991b1b]'
+            }`}
+            aria-hidden="true"
+          >
+            {won ? (
+              <Award className="h-6 w-6" aria-hidden="true" />
+            ) : (
+              <FileWarning className="h-6 w-6" aria-hidden="true" />
+            )}
+          </div>
+          <div>
+            <p
+              className={`text-[11px] font-extrabold tracking-[0.16em] uppercase ${
+                won ? 'text-[#fae27a]' : 'text-[#991b1b]'
+              }`}
+            >
+              {won
+                ? 'Dundie Award · Archival Excellence'
+                : 'HR Incident File · Out of Attempts'}
+            </p>
+            <h2
+              id="dossier-heading"
+              className="font-corporate mt-0.5 text-lg font-bold sm:text-xl"
+            >
+              {won
+                ? `Solved on Attempt ${gameState.attempts.length} with ${sentencesUsed} ${
+                    sentencesUsed === 1 ? 'sentence' : 'sentences'
+                  }!`
+                : 'All 3 attempts used — here is the complete episode file'}
+            </h2>
+          </div>
+        </div>
+      </div>
+
+      {/* Complete Episode Metadata Dossier */}
+      <div className="p-5 sm:p-6">
+        <div className="rounded-lg border border-[#c8bfaa] bg-[#f6f2e8] p-4 sm:p-5">
+          <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#d6cebc] pb-3">
+            <div>
+              <span className="text-xs font-extrabold tracking-wider text-[#162642] uppercase">
+                Complete Episode Info
+              </span>
+              <h3 className="font-corporate mt-0.5 text-xl font-bold text-[#162642]">
+                Season {episodeMeta.season}, Episode {episodeMeta.episode}: &ldquo;
+                {episodeMeta.title}&rdquo;
+              </h3>
+            </div>
+
+            {episodeMeta.imdbRating !== null && (
+              <span className="inline-flex items-center gap-1 rounded-md border border-[#c88a18]/50 bg-[#fae27a] px-2.5 py-1 text-xs font-extrabold text-[#4a3900]">
+                <Star className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                <span>IMDb {episodeMeta.imdbRating.toFixed(1)}</span>
+              </span>
+            )}
+          </div>
+
+          <dl className="mt-3.5 grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
+            <div className="flex items-start gap-2">
+              <UserCheck
+                className="mt-0.5 h-4 w-4 shrink-0 text-[#162642]"
+                aria-hidden="true"
+              />
+              <div>
+                <dt className="font-bold text-[#5c584f] uppercase">
+                  Starting Line Speaker
+                </dt>
+                <dd className="mt-0.5 text-sm font-bold text-[#1e1d1a]">
+                  {startingLine?.speaker ?? 'Unknown'} ({sentencesUsed} /{' '}
+                  {1 + MAX_EXTRA_LINES} sentences revealed)
+                </dd>
+              </div>
+            </div>
+
+            <div className="flex items-start gap-2">
+              <Calendar
+                className="mt-0.5 h-4 w-4 shrink-0 text-[#162642]"
+                aria-hidden="true"
+              />
+              <div>
+                <dt className="font-bold text-[#5c584f] uppercase">
+                  Original Air Date
+                </dt>
+                <dd className="mt-0.5 text-sm font-semibold text-[#1e1d1a]">
+                  {formatDisplayDate(episodeMeta.airDate)}
+                </dd>
+              </div>
+            </div>
+
+            {episodeMeta.director && (
+              <div className="flex items-start gap-2">
+                <Clapperboard
+                  className="mt-0.5 h-4 w-4 shrink-0 text-[#162642]"
+                  aria-hidden="true"
+                />
+                <div>
+                  <dt className="font-bold text-[#5c584f] uppercase">
+                    Directed By
+                  </dt>
+                  <dd className="mt-0.5 text-sm font-semibold text-[#1e1d1a]">
+                    {episodeMeta.director}
+                  </dd>
+                </div>
+              </div>
+            )}
+
+            {episodeMeta.writers.length > 0 && (
+              <div className="flex items-start gap-2">
+                <PenTool
+                  className="mt-0.5 h-4 w-4 shrink-0 text-[#162642]"
+                  aria-hidden="true"
+                />
+                <div>
+                  <dt className="font-bold text-[#5c584f] uppercase">
+                    Written By
+                  </dt>
+                  <dd className="mt-0.5 text-sm font-semibold text-[#1e1d1a]">
+                    {episodeMeta.writers.join(', ')}
+                  </dd>
+                </div>
+              </div>
+            )}
+          </dl>
+        </div>
+
+        {/* Local User Stats Summary */}
+        <div className="mt-6">
+          <h3 className="font-corporate mb-3 text-base font-bold text-[#162642]">
+            Your Branch Performance Summary
+          </h3>
+          <StatsPanel
+            stats={stats}
+            todayDateKey={puzzle.dateKey}
+            gameState={gameState}
+          />
+        </div>
+      </div>
+    </section>
+  );
+}

@@ -16,6 +16,7 @@ import {
   isGameFullyCompleted,
   submitBonusGuess,
   submitGuess,
+  toItalicText,
 } from '../gameEngine';
 
 function createMockPuzzle(): DailyPuzzle {
@@ -158,8 +159,14 @@ describe('gameEngine', () => {
     expect(isBonusRoundPending(state)).toBe(false);
     expect(isGameFullyCompleted(state)).toBe(true);
 
-    const share = buildShareSummary(state);
-    expect(share).toContain("That's When She Said #1");
+    const share = buildShareSummary(state, puzzle);
+    const shareLines = share.split('\n');
+    expect(shareLines[0]).toBe(
+      "That's When She Said #1 · Dec 13, 2026 ☕📎 (3/3 tries)",
+    );
+    expect(shareLines[1]).toBe(
+      '“𝘚𝘰𝘮𝘦𝘵𝘪𝘮𝘦𝘴 𝘐 𝘸𝘪𝘭𝘭 𝘫𝘶𝘴𝘵 𝘴𝘵𝘢𝘯𝘥 𝘩𝘦𝘳𝘦 𝘢𝘯𝘥 𝘸𝘢𝘵𝘤𝘩 𝘵𝘦𝘭𝘦𝘷𝘪𝘴𝘪𝘰𝘯 𝘧𝘰𝘳 𝘩𝘰𝘶𝘳𝘴.”',
+    );
     expect(share).toContain('Try 1: 📄1/6 🟥🟥');
     expect(share).toContain('Try 2: 📄3/6 🟩🟥');
     expect(share).toContain('Try 3: 📄4/6 🟩🟩');
@@ -184,8 +191,63 @@ describe('gameEngine', () => {
     state = bonusRes.nextState;
     expect(isGameFullyCompleted(state)).toBe(true);
 
-    const share = buildShareSummary(state);
+    const share = buildShareSummary(state, puzzle);
+    expect(share).toContain('#1 · Dec 13, 2026');
     expect(share).toContain('(X/3 tries)');
+    expect(share).toContain(
+      '“𝘚𝘰𝘮𝘦𝘵𝘪𝘮𝘦𝘴 𝘐 𝘸𝘪𝘭𝘭 𝘫𝘶𝘴𝘵 𝘴𝘵𝘢𝘯𝘥 𝘩𝘦𝘳𝘦 𝘢𝘯𝘥 𝘸𝘢𝘵𝘤𝘩 𝘵𝘦𝘭𝘦𝘷𝘪𝘴𝘪𝘰𝘯 𝘧𝘰𝘳 𝘩𝘰𝘶𝘳𝘴.”',
+    );
     expect(share).toContain('Bonus (Who said it): 🗣️🟥');
+  });
+
+  it('formats italic text cleanly and handles missing puzzle or pre-quoted starting lines in share summary', () => {
+    expect(toItalicText("That's 100% Señor!")).toBe("𝘛𝘩𝘢𝘵'𝘴 100% 𝘚𝘦ñ𝘰𝘳!");
+
+    const puzzle = createMockPuzzle();
+    let state = createInitialGameState(puzzle);
+    state = submitGuess(state, puzzle, 4, 9, 'Dinner Party').nextState;
+    state = submitBonusGuess(state, puzzle, 'Michael').nextState;
+
+    // Without puzzle (or mismatched puzzleNumber), keeps state date and omits quote line cleanly
+    const withoutPuzzle = buildShareSummary(state);
+    expect(withoutPuzzle.split('\n')).toEqual([
+      "That's When She Said #1 · Dec 13, 2026 ☕📎 (1/3 tries)",
+      'Try 1: 📄1/6 🟩🟩',
+      'Bonus (Who said it): 🗣️🟩',
+    ]);
+
+    const mismatchedPuzzle = { ...puzzle, puzzleNumber: 99, dateKey: '2027-03-19' };
+    expect(buildShareSummary(state, mismatchedPuzzle)).toBe(withoutPuzzle);
+
+    // Invalid dateKey omits date suffix gracefully without crashing
+    expect(
+      buildShareSummary({ ...state, dateKey: '2026-02-30' }).split('\n')[0],
+    ).toBe("That's When She Said #1 ☕📎 (1/3 tries)");
+
+    // Single outer quotes are unwrapped rather than doubled
+    const singleQuotedPuzzle: DailyPuzzle = {
+      ...puzzle,
+      lines: puzzle.lines.map((line) =>
+        line.lineIndex === puzzle.startLineIndex
+          ? { ...line, text: '“Gotta go!”' }
+          : line,
+      ),
+    };
+    expect(buildShareSummary(state, singleQuotedPuzzle).split('\n')[1]).toBe(
+      '“𝘎𝘰𝘵𝘵𝘢 𝘨𝘰!”',
+    );
+
+    // Multiple separate quoted phrases preserve inner quotation marks
+    const multiQuotedPuzzle: DailyPuzzle = {
+      ...puzzle,
+      lines: puzzle.lines.map((line) =>
+        line.lineIndex === puzzle.startLineIndex
+          ? { ...line, text: '"Hi" and "Bye"' }
+          : line,
+      ),
+    };
+    expect(buildShareSummary(state, multiQuotedPuzzle).split('\n')[1]).toBe(
+      '“"𝘏𝘪" 𝘢𝘯𝘥 "𝘉𝘺𝘦"”',
+    );
   });
 });

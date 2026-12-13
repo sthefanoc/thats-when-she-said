@@ -278,6 +278,7 @@ export function App() {
           stats={stats}
           todayDateKey={todayDateKey}
           gameState={gameState}
+          puzzle={puzzle}
         />
       </ModalDialog>
     </div>

@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, Clock, Clapperboard, Flame, Share2, UserCheck } from 'lucide-react';
-import type { DailyGameState, UserStats } from '../types/game';
+import type { DailyGameState, DailyPuzzle, UserStats } from '../types/game';
 import { getCountdownToLocalMidnight } from '../lib/dateUtils';
 import { buildShareSummary, isGameFullyCompleted } from '../lib/gameEngine';
 import {
@@ -12,11 +12,18 @@ interface StatsPanelProps {
   stats: UserStats;
   todayDateKey: string;
   gameState: DailyGameState | null;
+  puzzle?: DailyPuzzle | null;
 }
 
-export function StatsPanel({ stats, todayDateKey, gameState }: StatsPanelProps) {
+export function StatsPanel({
+  stats,
+  todayDateKey,
+  gameState,
+  puzzle = null,
+}: StatsPanelProps) {
   const [countdown, setCountdown] = useState(() => getCountdownToLocalMidnight());
   const [copied, setCopied] = useState(false);
+  const copiedResetTimerRef = useRef<number | null>(null);
 
   const isEpisodeCompletedToday =
     gameState !== null && gameState.status !== 'playing';
@@ -27,7 +34,12 @@ export function StatsPanel({ stats, todayDateKey, gameState }: StatsPanelProps) 
     const timer = window.setInterval(() => {
       setCountdown(getCountdownToLocalMidnight());
     }, 1000);
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearInterval(timer);
+      if (copiedResetTimerRef.current !== null) {
+        window.clearTimeout(copiedResetTimerRef.current);
+      }
+    };
   }, []);
 
   const episodeWinPercent =
@@ -62,13 +74,23 @@ export function StatsPanel({ stats, todayDateKey, gameState }: StatsPanelProps) 
       ? (String(gameState.attempts.length) as '1' | '2' | '3')
       : 'missed';
 
+  const markCopied = () => {
+    setCopied(true);
+    if (copiedResetTimerRef.current !== null) {
+      window.clearTimeout(copiedResetTimerRef.current);
+    }
+    copiedResetTimerRef.current = window.setTimeout(() => {
+      copiedResetTimerRef.current = null;
+      setCopied(false);
+    }, 2500);
+  };
+
   const handleShare = async () => {
     if (!gameState || !isGameFullyCompleted(gameState)) return;
-    const summary = buildShareSummary(gameState);
+    const summary = buildShareSummary(gameState, puzzle);
     try {
       await navigator.clipboard.writeText(summary);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2500);
+      markCopied();
     } catch {
       // Fallback for restricted clipboard environments
       const textarea = document.createElement('textarea');
@@ -79,8 +101,7 @@ export function StatsPanel({ stats, todayDateKey, gameState }: StatsPanelProps) 
       textarea.select();
       document.execCommand('copy');
       document.body.removeChild(textarea);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2500);
+      markCopied();
     }
   };
 

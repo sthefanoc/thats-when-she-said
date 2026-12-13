@@ -5,6 +5,7 @@ import type {
   TranscriptLine,
 } from '../types/game';
 import { isCharacterGuessCorrect, resolveCharacterName } from './characters';
+import { formatShortDate } from './dateUtils';
 
 export const MAX_EXTRA_LINES = 5;
 export const MAX_ATTEMPTS = 3;
@@ -239,24 +240,65 @@ export function submitBonusGuess(
   };
 }
 
-export function buildShareSummary(state: DailyGameState): string {
+export function toItalicText(text: string): string {
+  return text.replace(/[A-Za-z]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    if (code >= 65 && code <= 90) {
+      return String.fromCodePoint(0x1d608 + (code - 65));
+    }
+    return String.fromCodePoint(0x1d622 + (code - 97));
+  });
+}
+
+function unwrapSingleOuterQuotes(text: string): string {
+  const match = text.match(/^(?:"([^"]+)"|“([^“”]+)”)$/);
+  return (match?.[1] ?? match?.[2] ?? text).trim();
+}
+
+export function buildShareSummary(
+  state: DailyGameState,
+  puzzle?: DailyPuzzle | null,
+): string {
   const maxLines = 1 + MAX_EXTRA_LINES;
   const outcome =
     state.status === 'won'
       ? `${state.attempts.length}/${MAX_ATTEMPTS} tries`
       : `X/${MAX_ATTEMPTS} tries`;
 
-  const header = `That's When She Said #${state.puzzleNumber} ☕📎 (${outcome})`;
+  const matchingPuzzle =
+    puzzle && puzzle.puzzleNumber === state.puzzleNumber ? puzzle : null;
+  const formattedDate = formatShortDate(
+    matchingPuzzle?.dateKey ?? state.dateKey,
+  );
+  const dateLabel = formattedDate ? ` · ${formattedDate}` : '';
+
+  const header = `That's When She Said #${state.puzzleNumber}${dateLabel} ☕📎 (${outcome})`;
+  const lines: string[] = [header];
+
+  const rawStartingLine = matchingPuzzle
+    ? matchingPuzzle.lines[matchingPuzzle.startLineIndex]?.text
+        .replace(/\s+/g, ' ')
+        .trim()
+    : '';
+
+  if (rawStartingLine) {
+    const cleanQuote = unwrapSingleOuterQuotes(rawStartingLine);
+    if (cleanQuote) {
+      lines.push(`“${toItalicText(cleanQuote)}”`);
+    }
+  }
+
   const rows = state.attempts.map((a) => {
     const seasonBox = a.seasonCorrect ? '🟩' : '🟥';
     const epBox = a.episodeCorrect ? '🟩' : '🟥';
     return `Try ${a.attemptNumber}: 📄${a.linesUsed}/${maxLines} ${seasonBox}${epBox}`;
   });
+  lines.push(...rows);
 
   if (state.bonusCorrect !== null) {
     const bonusBox = state.bonusCorrect ? '🟩' : '🟥';
-    rows.push(`Bonus (Who said it): 🗣️${bonusBox}`);
+    lines.push(`Bonus (Who said it): 🗣️${bonusBox}`);
   }
 
-  return [header, ...rows].join('\n');
+  return lines.join('\n');
 }

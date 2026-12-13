@@ -49,8 +49,38 @@ export function formatDisplayDate(dateKey: string): string {
   if (!dateKey || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return 'Unknown';
   const [y, m, d] = dateKey.split('-').map(Number);
   const utcDate = new Date(Date.UTC(y, m - 1, d));
+  if (
+    utcDate.getUTCFullYear() !== y ||
+    utcDate.getUTCMonth() !== m - 1 ||
+    utcDate.getUTCDate() !== d
+  ) {
+    return 'Unknown';
+  }
   return new Intl.DateTimeFormat('en-US', {
     month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(utcDate);
+}
+
+/**
+ * Formats an ISO "YYYY-MM-DD" date string concisely for shareable summaries (e.g. "Dec 13, 2026").
+ * Returns an empty string if the date key is missing or invalid.
+ */
+export function formatShortDate(dateKey: string): string {
+  if (!dateKey || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return '';
+  const [y, m, d] = dateKey.split('-').map(Number);
+  const utcDate = new Date(Date.UTC(y, m - 1, d));
+  if (
+    utcDate.getUTCFullYear() !== y ||
+    utcDate.getUTCMonth() !== m - 1 ||
+    utcDate.getUTCDate() !== d
+  ) {
+    return '';
+  }
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
     day: 'numeric',
     year: 'numeric',
     timeZone: 'UTC',

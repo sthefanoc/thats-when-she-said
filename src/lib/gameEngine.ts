@@ -5,6 +5,7 @@ import type {
   TranscriptLine,
 } from '../types/game';
 import { isCharacterGuessCorrect, resolveCharacterName } from './characters';
+import { formatShortDate } from './dateUtils';
 
 export const MAX_EXTRA_LINES = 5;
 export const MAX_ATTEMPTS = 3;
@@ -264,13 +265,21 @@ export function buildShareSummary(
       ? `${state.attempts.length}/${MAX_ATTEMPTS} tries`
       : `X/${MAX_ATTEMPTS} tries`;
 
-  const header = `That's When She Said #${state.puzzleNumber} ☕📎 (${outcome})`;
+  const matchingPuzzle =
+    puzzle && puzzle.puzzleNumber === state.puzzleNumber ? puzzle : null;
+  const formattedDate = formatShortDate(
+    matchingPuzzle?.dateKey ?? state.dateKey,
+  );
+  const dateLabel = formattedDate ? ` · ${formattedDate}` : '';
+
+  const header = `That's When She Said #${state.puzzleNumber}${dateLabel} ☕📎 (${outcome})`;
   const lines: string[] = [header];
 
-  const rawStartingLine =
-    puzzle && puzzle.puzzleNumber === state.puzzleNumber
-      ? puzzle.lines[puzzle.startLineIndex]?.text.replace(/\s+/g, ' ').trim()
-      : '';
+  const rawStartingLine = matchingPuzzle
+    ? matchingPuzzle.lines[matchingPuzzle.startLineIndex]?.text
+        .replace(/\s+/g, ' ')
+        .trim()
+    : '';
 
   if (rawStartingLine) {
     const cleanQuote = unwrapSingleOuterQuotes(rawStartingLine);

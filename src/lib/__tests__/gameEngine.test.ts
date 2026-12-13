@@ -161,7 +161,9 @@ describe('gameEngine', () => {
 
     const share = buildShareSummary(state, puzzle);
     const shareLines = share.split('\n');
-    expect(shareLines[0]).toBe("That's When She Said #1 ☕📎 (3/3 tries)");
+    expect(shareLines[0]).toBe(
+      "That's When She Said #1 · Dec 13, 2026 ☕📎 (3/3 tries)",
+    );
     expect(shareLines[1]).toBe(
       '“𝘚𝘰𝘮𝘦𝘵𝘪𝘮𝘦𝘴 𝘐 𝘸𝘪𝘭𝘭 𝘫𝘶𝘴𝘵 𝘴𝘵𝘢𝘯𝘥 𝘩𝘦𝘳𝘦 𝘢𝘯𝘥 𝘸𝘢𝘵𝘤𝘩 𝘵𝘦𝘭𝘦𝘷𝘪𝘴𝘪𝘰𝘯 𝘧𝘰𝘳 𝘩𝘰𝘶𝘳𝘴.”',
     );
@@ -190,6 +192,7 @@ describe('gameEngine', () => {
     expect(isGameFullyCompleted(state)).toBe(true);
 
     const share = buildShareSummary(state, puzzle);
+    expect(share).toContain('#1 · Dec 13, 2026');
     expect(share).toContain('(X/3 tries)');
     expect(share).toContain(
       '“𝘚𝘰𝘮𝘦𝘵𝘪𝘮𝘦𝘴 𝘐 𝘸𝘪𝘭𝘭 𝘫𝘶𝘴𝘵 𝘴𝘵𝘢𝘯𝘥 𝘩𝘦𝘳𝘦 𝘢𝘯𝘥 𝘸𝘢𝘵𝘤𝘩 𝘵𝘦𝘭𝘦𝘷𝘪𝘴𝘪𝘰𝘯 𝘧𝘰𝘳 𝘩𝘰𝘶𝘳𝘴.”',
@@ -205,16 +208,21 @@ describe('gameEngine', () => {
     state = submitGuess(state, puzzle, 4, 9, 'Dinner Party').nextState;
     state = submitBonusGuess(state, puzzle, 'Michael').nextState;
 
-    // Without puzzle (or mismatched puzzleNumber), omits quote line cleanly
+    // Without puzzle (or mismatched puzzleNumber), keeps state date and omits quote line cleanly
     const withoutPuzzle = buildShareSummary(state);
     expect(withoutPuzzle.split('\n')).toEqual([
-      "That's When She Said #1 ☕📎 (1/3 tries)",
+      "That's When She Said #1 · Dec 13, 2026 ☕📎 (1/3 tries)",
       'Try 1: 📄1/6 🟩🟩',
       'Bonus (Who said it): 🗣️🟩',
     ]);
 
-    const mismatchedPuzzle = { ...puzzle, puzzleNumber: 99 };
+    const mismatchedPuzzle = { ...puzzle, puzzleNumber: 99, dateKey: '2027-03-19' };
     expect(buildShareSummary(state, mismatchedPuzzle)).toBe(withoutPuzzle);
+
+    // Invalid dateKey omits date suffix gracefully without crashing
+    expect(
+      buildShareSummary({ ...state, dateKey: '2026-02-30' }).split('\n')[0],
+    ).toBe("That's When She Said #1 ☕📎 (1/3 tries)");
 
     // Single outer quotes are unwrapped rather than doubled
     const singleQuotedPuzzle: DailyPuzzle = {

@@ -136,17 +136,17 @@ describe('App full daily flow with bonus round', () => {
     expect(screen.getByTestId('episode-streak-value')).toHaveTextContent('1');
     expect(screen.getByTestId('character-streak-value')).toHaveTextContent('1');
 
-    // Shareable report includes italicized starting line and bonus round outcome
+    // Shareable report includes puzzle date, italicized starting line, and bonus round outcome
     await user.click(screen.getByRole('button', { name: /share results/i }));
     expect(writeTextMock).toHaveBeenCalledTimes(1);
     const sharedText = String(writeTextMock.mock.calls[0]?.[0] ?? '');
-    expect(sharedText).toContain("That's When She Said #1");
+    expect(sharedText).toContain("That's When She Said #1 · Dec 13, 2026");
     expect(sharedText).toContain(
       '“𝘚𝘰𝘮𝘦𝘵𝘪𝘮𝘦𝘴 𝘐 𝘸𝘪𝘭𝘭 𝘫𝘶𝘴𝘵 𝘴𝘵𝘢𝘯𝘥 𝘩𝘦𝘳𝘦 𝘢𝘯𝘥 𝘸𝘢𝘵𝘤𝘩 𝘵𝘦𝘭𝘦𝘷𝘪𝘴𝘪𝘰𝘯 𝘧𝘰𝘳 𝘩𝘰𝘶𝘳𝘴.”',
     );
     expect(sharedText).toContain('Bonus (Who said it): 🗣️🟩');
 
-    // Header Stats modal also shares the italicized starting line
+    // Header Stats modal also shares the puzzle date and italicized starting line
     await user.click(screen.getByRole('button', { name: /^stats$/i }));
     const modalShareButtons = screen.getAllByRole('button', {
       name: /share results|copied report/i,
@@ -154,6 +154,7 @@ describe('App full daily flow with bonus round', () => {
     await user.click(modalShareButtons[modalShareButtons.length - 1]);
     expect(writeTextMock).toHaveBeenCalledTimes(2);
     const modalSharedText = String(writeTextMock.mock.calls[1]?.[0] ?? '');
+    expect(modalSharedText).toContain("That's When She Said #1 · Dec 13, 2026");
     expect(modalSharedText).toContain(
       '“𝘚𝘰𝘮𝘦𝘵𝘪𝘮𝘦𝘴 𝘐 𝘸𝘪𝘭𝘭 𝘫𝘶𝘴𝘵 𝘴𝘵𝘢𝘯𝘥 𝘩𝘦𝘳𝘦 𝘢𝘯𝘥 𝘸𝘢𝘵𝘤𝘩 𝘵𝘦𝘭𝘦𝘷𝘪𝘴𝘪𝘰𝘯 𝘧𝘰𝘳 𝘩𝘰𝘶𝘳𝘴.”',
     );

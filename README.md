@@ -1,0 +1,37 @@
+# That's When She Said
+
+A daily *The Office (US)* dialogue guessing game inspired by Wordle, styled after a Dunder Mifflin Scranton Branch interoffice transcript memo.
+
+## Gameplay Rules
+
+- **One Daily Quote:** Everyone gets the same daily quote from across all 9 seasons (186 episodes) of *The Office (US)*.
+- **Expand Surrounding Context:** Stuck on one line? Reveal the **previous line** or **next line** from the episode transcript — up to **5 extra lines** (6 sentences total).
+- **Anonymized Speakers:** While guessing, characters appear as `SPEAKER A`, `SPEAKER B`, etc. so character names don't immediately give away the season.
+- **3 Attempts:** On each attempt, pick both the **Season** and **Episode**. Every attempt logs how many sentences you used and checks whether you got the **correct season** and **correct episode**.
+- **Complete Dossier & Local Stats:** Once solved (or after 3 attempts), real character names, episode credits (title, air date, director, writers, IMDb rating), your locally stored stats & streaks, and a Wordle-style shareable report are unlocked.
+
+## Tech Stack
+
+- **React 19 + TypeScript + Vite**
+- **Tailwind CSS v4**
+- **Vitest + React Testing Library**
+- Lazy-loaded per-season transcript bundles (`public/data/season-1.json` – `season-9.json`) with 16,874 filtered daily puzzle candidates
+
+## Local Development
+
+```bash
+pnpm install
+pnpm dev
+```
+
+## Scripts
+
+- `pnpm dev` — Start local Vite dev server
+- `pnpm test` — Run automated unit & UI integration tests
+- `pnpm typecheck` — Run TypeScript type checking
+- `pnpm build` — Typecheck and create production static bundle in `dist/`
+
+## Dataset Attribution
+
+- Episode dialogue transcripts adapted from [`brianbuie/the-office`](https://github.com/brianbuie/the-office) (MIT License) / OfficeQuotes.net fan transcriptions.
+- Episode air dates, credits, and ratings enriched from the [`{schrute}`](https://github.com/bradlindblad/schrute) dataset.

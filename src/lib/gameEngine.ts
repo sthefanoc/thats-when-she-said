@@ -133,7 +133,7 @@ export function submitGuess(
   nowIso: string = new Date().toISOString(),
 ): SubmitGuessResult {
   if (state.status !== 'playing') {
-    return { nextState: state, error: 'Today’s daily memo has already been completed.' };
+    return { nextState: state, error: 'This memo has already been completed.' };
   }
   if (state.attempts.length >= MAX_ATTEMPTS) {
     return { nextState: state, error: 'All 3 attempts have been used.' };
@@ -199,7 +199,7 @@ export function submitBonusGuess(
   if (state.bonusGuess !== null) {
     return {
       nextState: state,
-      error: 'Today’s bonus round has already been completed.',
+      error: 'This memo’s bonus round has already been completed.',
     };
   }
 

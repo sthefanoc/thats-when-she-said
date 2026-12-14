@@ -55,6 +55,12 @@ export function HowToPlayDialog({ isOpen, onClose }: HowToPlayDialogProps) {
             <strong>Episode Streak</strong> and <strong>Character Streak</strong> are
             tracked independently, and both appear in your shareable daily report.
           </li>
+          <li>
+            <strong>Solve previous puzzles:</strong> Open the{' '}
+            <strong>Archive</strong> anytime to catch up on past daily memos back to{' '}
+            <strong>Dec 1, 2026</strong> without losing your progress on today&rsquo;s
+            file.
+          </li>
         </ol>
 
         <div className="rounded-md border border-[#d4b23c] bg-[#fae27a]/40 p-3 text-xs font-medium text-[#4a3900]">

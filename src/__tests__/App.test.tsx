@@ -1,12 +1,13 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DailyPuzzle } from '../types/game';
+import * as dateUtils from '../lib/dateUtils';
 import * as puzzleLoader from '../lib/puzzleLoader';
 import App from '../App';
 
-const mockPuzzle: DailyPuzzle = {
-  puzzleNumber: 1,
+const mockDec13Puzzle: DailyPuzzle = {
+  puzzleNumber: 13,
   dateKey: '2026-12-13',
   season: 4,
   episode: 9,
@@ -41,11 +42,52 @@ const mockPuzzle: DailyPuzzle = {
   ],
 };
 
-describe('App full daily flow with bonus round', () => {
+const mockDec01Puzzle: DailyPuzzle = {
+  puzzleNumber: 1,
+  dateKey: '2026-12-01',
+  season: 2,
+  episode: 1,
+  startLineIndex: 1,
+  episodeMeta: {
+    season: 2,
+    episode: 1,
+    title: 'The Dundies',
+    director: 'Greg Daniels',
+    writers: ['Mindy Kaling'],
+    airDate: '2005-09-20',
+    imdbRating: 8.7,
+    lineCount: 3,
+  },
+  lines: [
+    { lineIndex: 0, speaker: 'Pam', text: 'Chilis tonight!', scene: 1 },
+    {
+      lineIndex: 1,
+      speaker: 'Michael',
+      text: 'Welcome everybody to the annual Dundie Awards!',
+      scene: 1,
+    },
+    { lineIndex: 2, speaker: 'Jim', text: 'Best night of the year.', scene: 1 },
+  ],
+};
+
+function makeDatedPuzzle(dateKey: string): DailyPuzzle {
+  if (dateKey === '2026-12-01') return mockDec01Puzzle;
+  const puzzleNumber = dateUtils.getPuzzleNumberForDate(dateKey);
+  return {
+    ...mockDec13Puzzle,
+    dateKey,
+    puzzleNumber,
+  };
+}
+
+describe('App full daily flow with bonus round & puzzle archive', () => {
   beforeEach(() => {
     window.localStorage.clear();
     vi.restoreAllMocks();
-    vi.spyOn(puzzleLoader, 'fetchDailyPuzzle').mockResolvedValue(mockPuzzle);
+    vi.spyOn(dateUtils, 'getLocalDateKey').mockReturnValue('2026-12-13');
+    vi.spyOn(puzzleLoader, 'fetchDailyPuzzle').mockImplementation(
+      async (dateKey: string) => makeDatedPuzzle(dateKey),
+    );
   });
 
   it('keeps speakers masked until bonus round is completed, supports character autocomplete, tracks separate streaks, and shares bonus result', async () => {
@@ -140,7 +182,7 @@ describe('App full daily flow with bonus round', () => {
     await user.click(screen.getByRole('button', { name: /share results/i }));
     expect(writeTextMock).toHaveBeenCalledTimes(1);
     const sharedText = String(writeTextMock.mock.calls[0]?.[0] ?? '');
-    expect(sharedText).toContain("That's When She Said #1 · Dec 13, 2026");
+    expect(sharedText).toContain("That's When She Said #13 · Dec 13, 2026");
     expect(sharedText).toContain(
       '“𝘚𝘰𝘮𝘦𝘵𝘪𝘮𝘦𝘴 𝘐 𝘸𝘪𝘭𝘭 𝘫𝘶𝘴𝘵 𝘴𝘵𝘢𝘯𝘥 𝘩𝘦𝘳𝘦 𝘢𝘯𝘥 𝘸𝘢𝘵𝘤𝘩 𝘵𝘦𝘭𝘦𝘷𝘪𝘴𝘪𝘰𝘯 𝘧𝘰𝘳 𝘩𝘰𝘶𝘳𝘴.”',
     );
@@ -154,7 +196,7 @@ describe('App full daily flow with bonus round', () => {
     await user.click(modalShareButtons[modalShareButtons.length - 1]);
     expect(writeTextMock).toHaveBeenCalledTimes(2);
     const modalSharedText = String(writeTextMock.mock.calls[1]?.[0] ?? '');
-    expect(modalSharedText).toContain("That's When She Said #1 · Dec 13, 2026");
+    expect(modalSharedText).toContain("That's When She Said #13 · Dec 13, 2026");
     expect(modalSharedText).toContain(
       '“𝘚𝘰𝘮𝘦𝘵𝘪𝘮𝘦𝘴 𝘐 𝘸𝘪𝘭𝘭 𝘫𝘶𝘴𝘵 𝘴𝘵𝘢𝘯𝘥 𝘩𝘦𝘳𝘦 𝘢𝘯𝘥 𝘸𝘢𝘵𝘤𝘩 𝘵𝘦𝘭𝘦𝘷𝘪𝘴𝘪𝘰𝘯 𝘧𝘰𝘳 𝘩𝘰𝘶𝘳𝘴.”',
     );
@@ -201,5 +243,83 @@ describe('App full daily flow with bonus round', () => {
 
     expect(screen.getByTestId('episode-streak-value')).toHaveTextContent('0');
     expect(screen.getByTestId('character-streak-value')).toHaveTextContent('0');
+  });
+
+  it('lists 12 prior days back to Dec 01 in the Archive, allows solving previous puzzles, and preserves each day’s progress', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Sometimes I will just stand here and watch television for hours/i),
+      ).toBeInTheDocument();
+    });
+
+    // Next Memo is disabled on today (Dec 13), Previous Memo is enabled
+    expect(screen.getByRole('button', { name: /next memo/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /previous memo/i })).toBeEnabled();
+
+    // Start today's puzzle (add 1 extra line) before switching to the archive
+    await user.click(screen.getByRole('button', { name: /add next line/i }));
+    expect(screen.getByText(/I love this plasma screen/i)).toBeInTheDocument();
+
+    // Open Archive modal from Header and verify 13 available memos (#013 Dec 13 down to #001 Dec 1)
+    await user.click(screen.getByRole('button', { name: /^archive$/i }));
+    const archiveList = screen.getByRole('list', {
+      name: /available daily memos/i,
+    });
+    const archiveItems = within(archiveList).getAllByRole('listitem');
+    expect(archiveItems).toHaveLength(13);
+    expect(archiveItems[0]).toHaveTextContent('#013');
+    expect(archiveItems[0]).toHaveTextContent('Dec 13, 2026');
+    expect(archiveItems[0]).toHaveTextContent('In Progress');
+    expect(archiveItems[12]).toHaveTextContent('#001');
+    expect(archiveItems[12]).toHaveTextContent('Dec 1, 2026');
+
+    // Pick Dec 1, 2026 (Memo #001)
+    await user.click(within(archiveItems[12]).getByRole('button'));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Welcome everybody to the annual Dundie Awards!/i),
+      ).toBeInTheDocument();
+    });
+
+    // On Dec 01 (#001), Previous Memo is disabled and Back to Today is shown
+    expect(screen.getByRole('button', { name: /previous memo/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /next memo/i })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /back to today/i })).toBeInTheDocument();
+
+    // Solve Dec 01 (Season 2, Episode 1: The Dundies + Michael)
+    await user.selectOptions(screen.getByLabelText(/season/i), '2');
+    await user.selectOptions(screen.getByLabelText(/^episode$/i), '1');
+    await user.click(screen.getByRole('button', { name: /submit guess/i }));
+
+    const characterInput = await screen.findByRole('combobox', {
+      name: /character name/i,
+    });
+    await user.type(characterInput, 'Mich');
+    await user.click(
+      await screen.findByRole('option', { name: /Michael Scott/i }),
+    );
+    await user.click(screen.getByRole('button', { name: /submit bonus guess/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Season 2, Episode 1: “The Dundies”/i),
+      ).toBeInTheDocument();
+    });
+
+    // Solving Dec 01 alone does not claim an active today streak on Dec 13
+    expect(screen.getByTestId('episode-streak-value')).toHaveTextContent('0');
+
+    // Return to Today (Dec 13) and verify in-progress extra line was preserved!
+    await user.click(screen.getByRole('button', { name: /back to today/i }));
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Sometimes I will just stand here and watch television for hours/i),
+      ).toBeInTheDocument();
+    });
+    expect(screen.getByText(/I love this plasma screen/i)).toBeInTheDocument();
   });
 });

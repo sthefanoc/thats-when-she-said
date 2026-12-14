@@ -4,6 +4,8 @@ import type {
   GuessAttempt,
   TranscriptLine,
 } from '../types/game';
+import { isCharacterGuessCorrect, resolveCharacterName } from './characters';
+import { formatShortDate } from './dateUtils';
 
 export const MAX_EXTRA_LINES = 5;
 export const MAX_ATTEMPTS = 3;
@@ -18,8 +20,18 @@ export function createInitialGameState(puzzle: DailyPuzzle): DailyGameState {
     speakerOrder: startLine ? [startLine.speaker] : [],
     attempts: [],
     status: 'playing',
+    bonusGuess: null,
+    bonusCorrect: null,
     completedAt: null,
   };
+}
+
+export function isBonusRoundPending(state: DailyGameState): boolean {
+  return state.status !== 'playing' && state.bonusGuess === null;
+}
+
+export function isGameFullyCompleted(state: DailyGameState): boolean {
+  return state.status !== 'playing' && state.bonusGuess !== null;
 }
 
 export function getExtraLinesUsed(state: DailyGameState): number {
@@ -121,7 +133,7 @@ export function submitGuess(
   nowIso: string = new Date().toISOString(),
 ): SubmitGuessResult {
   if (state.status !== 'playing') {
-    return { nextState: state, error: 'Today’s daily memo has already been completed.' };
+    return { nextState: state, error: 'This memo has already been completed.' };
   }
   if (state.attempts.length >= MAX_ATTEMPTS) {
     return { nextState: state, error: 'All 3 attempts have been used.' };
@@ -166,19 +178,127 @@ export function submitGuess(
   };
 }
 
-export function buildShareSummary(state: DailyGameState): string {
+export interface SubmitBonusGuessResult {
+  nextState: DailyGameState;
+  bonusCorrect?: boolean;
+  error?: string;
+}
+
+export function submitBonusGuess(
+  state: DailyGameState,
+  puzzle: DailyPuzzle,
+  rawCharacterGuess: string,
+  nowIso: string = new Date().toISOString(),
+): SubmitBonusGuessResult {
+  if (state.status === 'playing') {
+    return {
+      nextState: state,
+      error: 'Finish guessing the episode before entering the bonus round.',
+    };
+  }
+  if (state.bonusGuess !== null) {
+    return {
+      nextState: state,
+      error: 'This memo’s bonus round has already been completed.',
+    };
+  }
+
+  const trimmed = rawCharacterGuess.replace(/\s+/g, ' ').trim();
+  if (!trimmed) {
+    return {
+      nextState: state,
+      error: 'Please enter or select a character name.',
+    };
+  }
+
+  const startingLine = puzzle.lines[puzzle.startLineIndex];
+  const actualSpeaker = startingLine?.speaker ?? '';
+
+  const resolvedFromCatalog = resolveCharacterName(trimmed);
+  const matchesActualDirectly =
+    actualSpeaker.length > 0 &&
+    trimmed.toLowerCase() === actualSpeaker.toLowerCase();
+
+  if (!resolvedFromCatalog && !matchesActualDirectly) {
+    return {
+      nextState: state,
+      error: 'Please select a character from the autocomplete suggestions.',
+    };
+  }
+
+  const canonicalGuess = resolvedFromCatalog ?? actualSpeaker;
+  const bonusCorrect = isCharacterGuessCorrect(canonicalGuess, actualSpeaker);
+
+  return {
+    bonusCorrect,
+    nextState: {
+      ...state,
+      bonusGuess: canonicalGuess,
+      bonusCorrect,
+      completedAt: nowIso,
+    },
+  };
+}
+
+export function toItalicText(text: string): string {
+  return text.replace(/[A-Za-z]/g, (ch) => {
+    const code = ch.charCodeAt(0);
+    if (code >= 65 && code <= 90) {
+      return String.fromCodePoint(0x1d608 + (code - 65));
+    }
+    return String.fromCodePoint(0x1d622 + (code - 97));
+  });
+}
+
+function unwrapSingleOuterQuotes(text: string): string {
+  const match = text.match(/^(?:"([^"]+)"|“([^“”]+)”)$/);
+  return (match?.[1] ?? match?.[2] ?? text).trim();
+}
+
+export function buildShareSummary(
+  state: DailyGameState,
+  puzzle?: DailyPuzzle | null,
+): string {
   const maxLines = 1 + MAX_EXTRA_LINES;
   const outcome =
     state.status === 'won'
       ? `${state.attempts.length}/${MAX_ATTEMPTS} tries`
       : `X/${MAX_ATTEMPTS} tries`;
 
-  const header = `That's When She Said #${state.puzzleNumber} ☕📎 (${outcome})`;
+  const matchingPuzzle =
+    puzzle && puzzle.puzzleNumber === state.puzzleNumber ? puzzle : null;
+  const formattedDate = formatShortDate(
+    matchingPuzzle?.dateKey ?? state.dateKey,
+  );
+  const dateLabel = formattedDate ? ` · ${formattedDate}` : '';
+
+  const header = `That's When She Said #${state.puzzleNumber}${dateLabel} ☕📎 (${outcome})`;
+  const lines: string[] = [header];
+
+  const rawStartingLine = matchingPuzzle
+    ? matchingPuzzle.lines[matchingPuzzle.startLineIndex]?.text
+        .replace(/\s+/g, ' ')
+        .trim()
+    : '';
+
+  if (rawStartingLine) {
+    const cleanQuote = unwrapSingleOuterQuotes(rawStartingLine);
+    if (cleanQuote) {
+      lines.push(`“${toItalicText(cleanQuote)}”`);
+    }
+  }
+
   const rows = state.attempts.map((a) => {
     const seasonBox = a.seasonCorrect ? '🟩' : '🟥';
     const epBox = a.episodeCorrect ? '🟩' : '🟥';
     return `Try ${a.attemptNumber}: 📄${a.linesUsed}/${maxLines} ${seasonBox}${epBox}`;
   });
+  lines.push(...rows);
 
-  return [header, ...rows].join('\n');
+  if (state.bonusCorrect !== null) {
+    const bonusBox = state.bonusCorrect ? '🟩' : '🟥';
+    lines.push(`Bonus (Who said it): 🗣️${bonusBox}`);
+  }
+
+  return lines.join('\n');
 }

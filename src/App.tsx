@@ -1,23 +1,28 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle, Loader2 } from 'lucide-react';
 import type { DailyGameState, DailyPuzzle, UserStats } from './types/game';
-import { getLocalDateKey } from './lib/dateUtils';
+import { clampPuzzleDateKey, getLocalDateKey } from './lib/dateUtils';
 import {
   addNextLine,
   addPreviousLine,
   createInitialGameState,
+  submitBonusGuess,
   submitGuess,
 } from './lib/gameEngine';
 import { fetchDailyPuzzle } from './lib/puzzleLoader';
 import {
-  getEffectiveCurrentStreak,
+  getEffectiveCharacterStreak,
+  getEffectiveEpisodeStreak,
   loadDailyState,
-  loadUserStats,
+  reconcileScheduleMigration,
   recordCompletedGame,
   saveDailyState,
   saveUserStats,
 } from './lib/storage';
+import { ArchiveDialog } from './components/ArchiveDialog';
+import { ArchiveNavBar } from './components/ArchiveNavBar';
 import { AttemptLog } from './components/AttemptLog';
+import { BonusRoundForm } from './components/BonusRoundForm';
 import { EpisodeDossier } from './components/EpisodeDossier';
 import { GuessForm } from './components/GuessForm';
 import { Header } from './components/Header';
@@ -27,12 +32,20 @@ import { StatsPanel } from './components/StatsPanel';
 import { TranscriptMemo } from './components/TranscriptMemo';
 
 export function App() {
+  const [initialStorage] = useState(() => reconcileScheduleMigration());
   const [todayDateKey, setTodayDateKey] = useState(() => getLocalDateKey());
+  const [selectedDateKey, setSelectedDateKey] = useState(() => getLocalDateKey());
+  const [loadedDateKey, setLoadedDateKey] = useState<string | null>(null);
   const [puzzle, setPuzzle] = useState<DailyPuzzle | null>(null);
   const [gameState, setGameState] = useState<DailyGameState | null>(null);
-  const [stats, setStats] = useState<UserStats>(() => loadUserStats());
+  const [allPuzzleStates, setAllPuzzleStates] = useState<
+    Record<string, DailyGameState>
+  >(() => initialStorage.states);
+  const [stats, setStats] = useState<UserStats>(() => initialStorage.stats);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [guessError, setGuessError] = useState<string | null>(null);
+  const [bonusError, setBonusError] = useState<string | null>(null);
+  const [archiveOpen, setArchiveOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
 
@@ -40,7 +53,12 @@ export function App() {
   useEffect(() => {
     const checkDateRollover = () => {
       const currentKey = getLocalDateKey();
-      setTodayDateKey((prev) => (prev !== currentKey ? currentKey : prev));
+      if (currentKey !== todayDateKey) {
+        setTodayDateKey(currentKey);
+        setSelectedDateKey((prevSelected) =>
+          prevSelected === todayDateKey ? currentKey : prevSelected,
+        );
+      }
     };
 
     const interval = window.setInterval(checkDateRollover, 15_000);
@@ -52,27 +70,32 @@ export function App() {
       window.removeEventListener('focus', checkDateRollover);
       document.removeEventListener('visibilitychange', checkDateRollover);
     };
-  }, []);
+  }, [todayDateKey]);
 
   useEffect(() => {
     let cancelled = false;
 
     async function init() {
       try {
-        const loadedPuzzle = await fetchDailyPuzzle(todayDateKey);
+        const loadedPuzzle = await fetchDailyPuzzle(selectedDateKey);
         if (cancelled) return;
 
-        const savedState = loadDailyState(todayDateKey);
+        const savedState = loadDailyState(selectedDateKey);
         const initialState =
           savedState && savedState.puzzleNumber === loadedPuzzle.puzzleNumber
             ? savedState
             : createInitialGameState(loadedPuzzle);
 
         saveDailyState(initialState);
+        setLoadError(null);
         setPuzzle(loadedPuzzle);
         setGameState(initialState);
+        setLoadedDateKey(selectedDateKey);
+        setAllPuzzleStates((prev) => ({
+          ...prev,
+          [initialState.dateKey]: initialState,
+        }));
 
-        // If user is brand new (0 games played and 0 attempts today), keep UI clean without auto-popping modals
         if (initialState.status !== 'playing') {
           setStats((prev) => {
             const updated = recordCompletedGame(prev, initialState, loadedPuzzle);
@@ -85,7 +108,7 @@ export function App() {
           setLoadError(
             err instanceof Error
               ? err.message
-              : 'Unable to retrieve today’s Dunder Mifflin transcript.',
+              : 'Unable to retrieve Dunder Mifflin transcript from archives.',
           );
         }
       }
@@ -95,22 +118,43 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [todayDateKey]);
+  }, [selectedDateKey]);
+
+  const isPuzzleReady =
+    puzzle !== null &&
+    gameState !== null &&
+    loadedDateKey === selectedDateKey;
+
+  const persistGameState = (nextState: DailyGameState) => {
+    setGameState(nextState);
+    saveDailyState(nextState);
+    setAllPuzzleStates((prev) => ({
+      ...prev,
+      [nextState.dateKey]: nextState,
+    }));
+  };
+
+  const handleSelectDate = (nextDateKey: string) => {
+    const clamped = clampPuzzleDateKey(nextDateKey, todayDateKey);
+    if (clamped === selectedDateKey) return;
+    setGuessError(null);
+    setBonusError(null);
+    setLoadError(null);
+    setSelectedDateKey(clamped);
+  };
 
   const handleAddPrevious = () => {
-    if (!puzzle || !gameState) return;
+    if (!isPuzzleReady || !puzzle || !gameState) return;
     setGuessError(null);
     const next = addPreviousLine(gameState, puzzle);
-    setGameState(next);
-    saveDailyState(next);
+    persistGameState(next);
   };
 
   const handleAddNext = () => {
-    if (!puzzle || !gameState) return;
+    if (!isPuzzleReady || !puzzle || !gameState) return;
     setGuessError(null);
     const next = addNextLine(gameState, puzzle);
-    setGameState(next);
-    saveDailyState(next);
+    persistGameState(next);
   };
 
   const handleSubmitGuess = (
@@ -118,7 +162,7 @@ export function App() {
     episode: number,
     episodeTitle: string,
   ) => {
-    if (!puzzle || !gameState) return;
+    if (!isPuzzleReady || !puzzle || !gameState) return;
     const { nextState, error } = submitGuess(
       gameState,
       puzzle,
@@ -133,8 +177,8 @@ export function App() {
     }
 
     setGuessError(null);
-    setGameState(nextState);
-    saveDailyState(nextState);
+    setBonusError(null);
+    persistGameState(nextState);
 
     if (nextState.status !== 'playing') {
       const updatedStats = recordCompletedGame(stats, nextState, puzzle);
@@ -143,7 +187,29 @@ export function App() {
     }
   };
 
-  const activeStreak = getEffectiveCurrentStreak(stats, todayDateKey);
+  const handleSubmitBonusGuess = (characterGuess: string) => {
+    if (!isPuzzleReady || !puzzle || !gameState) return;
+    const { nextState, error } = submitBonusGuess(
+      gameState,
+      puzzle,
+      characterGuess,
+    );
+
+    if (error) {
+      setBonusError(error);
+      return;
+    }
+
+    setBonusError(null);
+    persistGameState(nextState);
+
+    const updatedStats = recordCompletedGame(stats, nextState, puzzle);
+    setStats(updatedStats);
+    saveUserStats(updatedStats);
+  };
+
+  const activeEpisodeStreak = getEffectiveEpisodeStreak(stats, todayDateKey);
+  const activeCharacterStreak = getEffectiveCharacterStreak(stats, todayDateKey);
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -152,8 +218,10 @@ export function App() {
       </a>
 
       <Header
-        puzzleNumber={puzzle?.puzzleNumber ?? null}
-        activeStreak={activeStreak}
+        puzzleNumber={isPuzzleReady ? puzzle.puzzleNumber : null}
+        activeEpisodeStreak={activeEpisodeStreak}
+        activeCharacterStreak={activeCharacterStreak}
+        onOpenArchive={() => setArchiveOpen(true)}
         onOpenHelp={() => setHelpOpen(true)}
         onOpenStats={() => setStatsOpen(true)}
       />
@@ -163,6 +231,14 @@ export function App() {
         tabIndex={-1}
         className="mx-auto w-full max-w-3xl flex-1 space-y-6 px-4 py-6 sm:px-6 sm:py-8"
       >
+        <ArchiveNavBar
+          selectedDateKey={selectedDateKey}
+          todayDateKey={todayDateKey}
+          puzzleNumber={isPuzzleReady ? puzzle.puzzleNumber : null}
+          onSelectDate={handleSelectDate}
+          onOpenArchive={() => setArchiveOpen(true)}
+        />
+
         {loadError ? (
           <div
             role="alert"
@@ -178,11 +254,13 @@ export function App() {
               </div>
             </div>
           </div>
-        ) : !puzzle || !gameState ? (
+        ) : !isPuzzleReady ? (
           <div className="paper-sheet flex flex-col items-center justify-center gap-3 rounded-lg border border-[#c8bfaa] py-16 text-[#5c584f]">
             <Loader2 className="h-7 w-7 animate-spin text-[#162642]" aria-hidden="true" />
             <p className="font-script text-sm font-bold">
-              Pulling today&rsquo;s file from Dunder Mifflin archives…
+              {selectedDateKey === todayDateKey
+                ? 'Pulling today’s file from Dunder Mifflin archives…'
+                : 'Pulling archived file from Dunder Mifflin filing cabinet…'}
             </p>
           </div>
         ) : (
@@ -203,10 +281,21 @@ export function App() {
               onSubmitGuess={handleSubmitGuess}
             />
 
+            <BonusRoundForm
+              key={`bonus-${puzzle.dateKey}`}
+              puzzle={puzzle}
+              gameState={gameState}
+              errorMessage={bonusError}
+              onClearError={() => setBonusError(null)}
+              onSubmitBonusGuess={handleSubmitBonusGuess}
+            />
+
             <EpisodeDossier
               puzzle={puzzle}
               gameState={gameState}
               stats={stats}
+              todayDateKey={todayDateKey}
+              onOpenArchive={() => setArchiveOpen(true)}
             />
 
             <AttemptLog
@@ -229,6 +318,16 @@ export function App() {
         </div>
       </footer>
 
+      <ArchiveDialog
+        isOpen={archiveOpen}
+        onClose={() => setArchiveOpen(false)}
+        todayDateKey={todayDateKey}
+        selectedDateKey={selectedDateKey}
+        stats={stats}
+        allPuzzleStates={allPuzzleStates}
+        onSelectDate={handleSelectDate}
+      />
+
       <HowToPlayDialog isOpen={helpOpen} onClose={() => setHelpOpen(false)} />
 
       <ModalDialog
@@ -240,7 +339,8 @@ export function App() {
         <StatsPanel
           stats={stats}
           todayDateKey={todayDateKey}
-          gameState={gameState}
+          gameState={isPuzzleReady ? gameState : null}
+          puzzle={isPuzzleReady ? puzzle : null}
         />
       </ModalDialog>
     </div>

@@ -12,7 +12,11 @@ import {
   getAnonymizedSpeakerLabel,
   getRevealedLines,
   getTotalLinesRevealed,
+  isBonusRoundPending,
+  isGameFullyCompleted,
+  submitBonusGuess,
   submitGuess,
+  toItalicText,
 } from '../gameEngine';
 
 function createMockPuzzle(): DailyPuzzle {
@@ -62,6 +66,8 @@ describe('gameEngine', () => {
     expect(getRevealedLines(state, puzzle)).toHaveLength(1);
     expect(getRevealedLines(state, puzzle)[0].lineIndex).toBe(5);
     expect(getAnonymizedSpeakerLabel('Michael', state.speakerOrder)).toBe('Speaker A');
+    expect(isBonusRoundPending(state)).toBe(false);
+    expect(isGameFullyCompleted(state)).toBe(false);
   });
 
   it('allows adding previous and next lines up to a maximum of 5 extra lines', () => {
@@ -90,11 +96,14 @@ describe('gameEngine', () => {
     expect(getAnonymizedSpeakerLabel('Dwight', state.speakerOrder)).toBe('Speaker D');
   });
 
-  it('checks season and episode on each guess, tracking sentences used per attempt', () => {
+  it('checks season and episode, unlocks bonus round, and builds share summary with bonus outcome', () => {
     const puzzle = createMockPuzzle();
     let state = createInitialGameState(puzzle);
 
-    // Attempt 1: Wrong season (S2E9) — note episode number matches 9, but episodeCorrect must be false!
+    // Cannot submit bonus guess while still playing episode round
+    expect(submitBonusGuess(state, puzzle, 'Michael').error).toMatch(/finish guessing/i);
+
+    // Attempt 1: Wrong season (S2E9)
     const try1 = submitGuess(state, puzzle, 2, 9, 'E-mail Surveillance');
     expect(try1.error).toBeUndefined();
     expect(try1.attempt).toMatchObject({
@@ -129,24 +138,42 @@ describe('gameEngine', () => {
     // Attempt 3: Correct season and episode (S4E9)
     state = addNextLine(state, puzzle);
     const try3 = submitGuess(state, puzzle, 4, 9, 'Dinner Party');
-    expect(try3.attempt).toMatchObject({
-      attemptNumber: 3,
-      linesUsed: 4,
-      seasonCorrect: true,
-      episodeCorrect: true,
-    });
     state = try3.nextState;
     expect(state.status).toBe('won');
     expect(state.attempts).toHaveLength(MAX_ATTEMPTS);
+    expect(isBonusRoundPending(state)).toBe(true);
+    expect(isGameFullyCompleted(state)).toBe(false);
 
-    const share = buildShareSummary(state);
-    expect(share).toContain("That's When She Said #1");
+    // Invalid/unknown character name does not burn the bonus guess
+    const invalidBonus = submitBonusGuess(state, puzzle, 'Micheal Typo');
+    expect(invalidBonus.error).toMatch(/select a character/i);
+    expect(invalidBonus.nextState.bonusGuess).toBeNull();
+
+    // Valid bonus guess (full name alias resolves to canonical 'Michael')
+    const validBonus = submitBonusGuess(state, puzzle, 'Michael Scott');
+    expect(validBonus.error).toBeUndefined();
+    expect(validBonus.bonusCorrect).toBe(true);
+    state = validBonus.nextState;
+    expect(state.bonusGuess).toBe('Michael');
+    expect(state.bonusCorrect).toBe(true);
+    expect(isBonusRoundPending(state)).toBe(false);
+    expect(isGameFullyCompleted(state)).toBe(true);
+
+    const share = buildShareSummary(state, puzzle);
+    const shareLines = share.split('\n');
+    expect(shareLines[0]).toBe(
+      "That's When She Said #1 · Dec 13, 2026 ☕📎 (3/3 tries)",
+    );
+    expect(shareLines[1]).toBe(
+      '“𝘚𝘰𝘮𝘦𝘵𝘪𝘮𝘦𝘴 𝘐 𝘸𝘪𝘭𝘭 𝘫𝘶𝘴𝘵 𝘴𝘵𝘢𝘯𝘥 𝘩𝘦𝘳𝘦 𝘢𝘯𝘥 𝘸𝘢𝘵𝘤𝘩 𝘵𝘦𝘭𝘦𝘷𝘪𝘴𝘪𝘰𝘯 𝘧𝘰𝘳 𝘩𝘰𝘶𝘳𝘴.”',
+    );
     expect(share).toContain('Try 1: 📄1/6 🟥🟥');
     expect(share).toContain('Try 2: 📄3/6 🟩🟥');
     expect(share).toContain('Try 3: 📄4/6 🟩🟩');
+    expect(share).toContain('Bonus (Who said it): 🗣️🟩');
   });
 
-  it('transitions to lost status after 3 incorrect attempts', () => {
+  it('transitions to bonus round after 3 failed episode attempts and records missed bonus in share text', () => {
     const puzzle = createMockPuzzle();
     let state = createInitialGameState(puzzle);
 
@@ -156,5 +183,71 @@ describe('gameEngine', () => {
 
     expect(state.status).toBe('lost');
     expect(state.attempts).toHaveLength(3);
+    expect(isBonusRoundPending(state)).toBe(true);
+
+    // Wrong character guess on bonus round
+    const bonusRes = submitBonusGuess(state, puzzle, 'Dwight');
+    expect(bonusRes.bonusCorrect).toBe(false);
+    state = bonusRes.nextState;
+    expect(isGameFullyCompleted(state)).toBe(true);
+
+    const share = buildShareSummary(state, puzzle);
+    expect(share).toContain('#1 · Dec 13, 2026');
+    expect(share).toContain('(X/3 tries)');
+    expect(share).toContain(
+      '“𝘚𝘰𝘮𝘦𝘵𝘪𝘮𝘦𝘴 𝘐 𝘸𝘪𝘭𝘭 𝘫𝘶𝘴𝘵 𝘴𝘵𝘢𝘯𝘥 𝘩𝘦𝘳𝘦 𝘢𝘯𝘥 𝘸𝘢𝘵𝘤𝘩 𝘵𝘦𝘭𝘦𝘷𝘪𝘴𝘪𝘰𝘯 𝘧𝘰𝘳 𝘩𝘰𝘶𝘳𝘴.”',
+    );
+    expect(share).toContain('Bonus (Who said it): 🗣️🟥');
+  });
+
+  it('formats italic text cleanly and handles missing puzzle or pre-quoted starting lines in share summary', () => {
+    expect(toItalicText("That's 100% Señor!")).toBe("𝘛𝘩𝘢𝘵'𝘴 100% 𝘚𝘦ñ𝘰𝘳!");
+
+    const puzzle = createMockPuzzle();
+    let state = createInitialGameState(puzzle);
+    state = submitGuess(state, puzzle, 4, 9, 'Dinner Party').nextState;
+    state = submitBonusGuess(state, puzzle, 'Michael').nextState;
+
+    // Without puzzle (or mismatched puzzleNumber), keeps state date and omits quote line cleanly
+    const withoutPuzzle = buildShareSummary(state);
+    expect(withoutPuzzle.split('\n')).toEqual([
+      "That's When She Said #1 · Dec 13, 2026 ☕📎 (1/3 tries)",
+      'Try 1: 📄1/6 🟩🟩',
+      'Bonus (Who said it): 🗣️🟩',
+    ]);
+
+    const mismatchedPuzzle = { ...puzzle, puzzleNumber: 99, dateKey: '2027-03-19' };
+    expect(buildShareSummary(state, mismatchedPuzzle)).toBe(withoutPuzzle);
+
+    // Invalid dateKey omits date suffix gracefully without crashing
+    expect(
+      buildShareSummary({ ...state, dateKey: '2026-02-30' }).split('\n')[0],
+    ).toBe("That's When She Said #1 ☕📎 (1/3 tries)");
+
+    // Single outer quotes are unwrapped rather than doubled
+    const singleQuotedPuzzle: DailyPuzzle = {
+      ...puzzle,
+      lines: puzzle.lines.map((line) =>
+        line.lineIndex === puzzle.startLineIndex
+          ? { ...line, text: '“Gotta go!”' }
+          : line,
+      ),
+    };
+    expect(buildShareSummary(state, singleQuotedPuzzle).split('\n')[1]).toBe(
+      '“𝘎𝘰𝘵𝘵𝘢 𝘨𝘰!”',
+    );
+
+    // Multiple separate quoted phrases preserve inner quotation marks
+    const multiQuotedPuzzle: DailyPuzzle = {
+      ...puzzle,
+      lines: puzzle.lines.map((line) =>
+        line.lineIndex === puzzle.startLineIndex
+          ? { ...line, text: '"Hi" and "Bye"' }
+          : line,
+      ),
+    };
+    expect(buildShareSummary(state, multiQuotedPuzzle).split('\n')[1]).toBe(
+      '“"𝘏𝘪" 𝘢𝘯𝘥 "𝘉𝘺𝘦"”',
+    );
   });
 });

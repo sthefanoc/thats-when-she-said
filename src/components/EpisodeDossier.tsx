@@ -1,29 +1,45 @@
 import {
+  Archive,
   Award,
   Calendar,
+  CheckCircle2,
   Clapperboard,
   FileWarning,
   PenTool,
   Star,
   UserCheck,
+  XCircle,
 } from 'lucide-react';
 import type { DailyGameState, DailyPuzzle, UserStats } from '../types/game';
 import { formatDisplayDate } from '../lib/dateUtils';
-import { MAX_EXTRA_LINES, getTotalLinesRevealed } from '../lib/gameEngine';
+import {
+  MAX_EXTRA_LINES,
+  getTotalLinesRevealed,
+  isGameFullyCompleted,
+} from '../lib/gameEngine';
 import { StatsPanel } from './StatsPanel';
 
 interface EpisodeDossierProps {
   puzzle: DailyPuzzle;
   gameState: DailyGameState;
   stats: UserStats;
+  todayDateKey: string;
+  onOpenArchive?: () => void;
 }
 
-export function EpisodeDossier({ puzzle, gameState, stats }: EpisodeDossierProps) {
-  if (gameState.status === 'playing') {
+export function EpisodeDossier({
+  puzzle,
+  gameState,
+  stats,
+  todayDateKey,
+  onOpenArchive,
+}: EpisodeDossierProps) {
+  if (!isGameFullyCompleted(gameState)) {
     return null;
   }
 
   const won = gameState.status === 'won';
+  const bonusWon = gameState.bonusCorrect === true;
   const { episodeMeta } = puzzle;
   const startingLine = puzzle.lines[puzzle.startLineIndex];
   const sentencesUsed = getTotalLinesRevealed(gameState);
@@ -79,6 +95,33 @@ export function EpisodeDossier({ puzzle, gameState, stats }: EpisodeDossierProps
 
       {/* Complete Episode Metadata Dossier */}
       <div className="p-5 sm:p-6">
+        {/* Bonus Round Verdict Banner */}
+        <div
+          className={`mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-4 py-3 text-xs font-bold ${
+            bonusWon
+              ? 'border-[#166534]/35 bg-[#dcfce7] text-[#166534]'
+              : 'border-[#991b1b]/30 bg-[#fee2e2] text-[#991b1b]'
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            {bonusWon ? (
+              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            ) : (
+              <XCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            )}
+            <span>
+              {bonusWon
+                ? `Bonus Round Correct! ${startingLine?.speaker ?? 'Unknown'} said the opening line.`
+                : `Bonus Round Missed — You guessed “${gameState.bonusGuess}”, spoken by ${
+                    startingLine?.speaker ?? 'Unknown'
+                  }.`}
+            </span>
+          </div>
+          <span className="tracking-wider uppercase">
+            {bonusWon ? '+1 Character Streak' : 'Character Streak Reset'}
+          </span>
+        </div>
+
         <div className="rounded-lg border border-[#c8bfaa] bg-[#f6f2e8] p-4 sm:p-5">
           <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#d6cebc] pb-3">
             <div>
@@ -169,13 +212,26 @@ export function EpisodeDossier({ puzzle, gameState, stats }: EpisodeDossierProps
 
         {/* Local User Stats Summary */}
         <div className="mt-6">
-          <h3 className="font-corporate mb-3 text-base font-bold text-[#162642]">
-            Your Branch Performance Summary
-          </h3>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-corporate text-base font-bold text-[#162642]">
+              Your Branch Performance Summary
+            </h3>
+            {onOpenArchive && (
+              <button
+                type="button"
+                onClick={onOpenArchive}
+                className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md border border-[#162642]/30 bg-[#f6f2e8] px-3 py-1.5 text-xs font-bold text-[#162642] transition hover:bg-[#ebe3d0]"
+              >
+                <Archive className="h-3.5 w-3.5 text-[#c88a18]" aria-hidden="true" />
+                <span>Solve Previous Memos</span>
+              </button>
+            )}
+          </div>
           <StatsPanel
             stats={stats}
-            todayDateKey={puzzle.dateKey}
+            todayDateKey={todayDateKey}
             gameState={gameState}
+            puzzle={puzzle}
           />
         </div>
       </div>

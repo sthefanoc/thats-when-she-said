@@ -89,17 +89,20 @@ body {
 
 /* Form controls: prevent iOS zoom and guarantee comfortable touch targets */
 select,
+input,
 button {
   font: inherit;
 }
 
-select {
+select,
+input[type="text"] {
   font-size: max(1rem, 1em);
   min-height: 48px;
 }
 
 @media (pointer: coarse) {
-  select {
+  select,
+  input[type="text"] {
     min-height: 52px;
   }
 }

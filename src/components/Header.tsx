@@ -1,15 +1,26 @@
-import { BarChart3, Coffee, Flame, HelpCircle } from 'lucide-react';
+import {
+  Archive,
+  BarChart3,
+  Coffee,
+  Flame,
+  HelpCircle,
+  UserCheck,
+} from 'lucide-react';
 
 interface HeaderProps {
   puzzleNumber: number | null;
-  activeStreak: number;
+  activeEpisodeStreak: number;
+  activeCharacterStreak: number;
+  onOpenArchive: () => void;
   onOpenHelp: () => void;
   onOpenStats: () => void;
 }
 
 export function Header({
   puzzleNumber,
-  activeStreak,
+  activeEpisodeStreak,
+  activeCharacterStreak,
+  onOpenArchive,
   onOpenHelp,
   onOpenStats,
 }: HeaderProps) {
@@ -43,18 +54,35 @@ export function Header({
           </div>
         </div>
 
-        <nav aria-label="Game controls" className="flex items-center gap-2">
-          {activeStreak > 0 && (
-            <div
-              className="inline-flex items-center gap-1 rounded-full border border-[#fae27a]/40 bg-[#fae27a]/15 px-2.5 py-1 text-xs font-bold text-[#fae27a]"
-              aria-label={`Current win streak: ${activeStreak} ${
-                activeStreak === 1 ? 'day' : 'days'
-              }`}
-            >
+        <nav aria-label="Game controls" className="flex flex-wrap items-center gap-2">
+          {activeEpisodeStreak > 0 && (
+            <div className="inline-flex items-center gap-1 rounded-full border border-[#fae27a]/40 bg-[#fae27a]/15 px-2.5 py-1 text-xs font-bold text-[#fae27a]">
               <Flame className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{activeStreak}</span>
+              <span>
+                <span className="visually-hidden">Current episode streak: </span>
+                Ep {activeEpisodeStreak}
+              </span>
             </div>
           )}
+
+          {activeCharacterStreak > 0 && (
+            <div className="inline-flex items-center gap-1 rounded-full border border-white/30 bg-white/15 px-2.5 py-1 text-xs font-bold text-white">
+              <UserCheck className="h-3.5 w-3.5 text-[#fae27a]" aria-hidden="true" />
+              <span>
+                <span className="visually-hidden">Current character streak: </span>
+                Char {activeCharacterStreak}
+              </span>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={onOpenArchive}
+            className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-md border border-white/25 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/20"
+          >
+            <Archive className="h-4 w-4 text-[#fae27a]" aria-hidden="true" />
+            <span>Archive</span>
+          </button>
 
           <button
             type="button"

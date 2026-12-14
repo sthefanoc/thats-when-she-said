@@ -1,36 +1,59 @@
-import { useEffect, useState } from 'react';
-import { Check, Clock, Share2 } from 'lucide-react';
-import type { DailyGameState, UserStats } from '../types/game';
+import { useEffect, useRef, useState } from 'react';
+import { Check, Clock, Clapperboard, Flame, Share2, UserCheck } from 'lucide-react';
+import type { DailyGameState, DailyPuzzle, UserStats } from '../types/game';
 import { getCountdownToLocalMidnight } from '../lib/dateUtils';
-import { buildShareSummary } from '../lib/gameEngine';
-import { getEffectiveCurrentStreak } from '../lib/storage';
+import { buildShareSummary, isGameFullyCompleted } from '../lib/gameEngine';
+import {
+  getEffectiveCharacterStreak,
+  getEffectiveEpisodeStreak,
+} from '../lib/storage';
 
 interface StatsPanelProps {
   stats: UserStats;
   todayDateKey: string;
   gameState: DailyGameState | null;
+  puzzle?: DailyPuzzle | null;
 }
 
-export function StatsPanel({ stats, todayDateKey, gameState }: StatsPanelProps) {
+export function StatsPanel({
+  stats,
+  todayDateKey,
+  gameState,
+  puzzle = null,
+}: StatsPanelProps) {
   const [countdown, setCountdown] = useState(() => getCountdownToLocalMidnight());
   const [copied, setCopied] = useState(false);
+  const copiedResetTimerRef = useRef<number | null>(null);
 
-  const isCompletedToday =
+  const isEpisodeCompletedToday =
     gameState !== null && gameState.status !== 'playing';
+  const isShareReadyToday =
+    gameState !== null && isGameFullyCompleted(gameState);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
       setCountdown(getCountdownToLocalMidnight());
     }, 1000);
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearInterval(timer);
+      if (copiedResetTimerRef.current !== null) {
+        window.clearTimeout(copiedResetTimerRef.current);
+      }
+    };
   }, []);
 
-  const winPercent =
+  const episodeWinPercent =
     stats.gamesPlayed > 0
       ? Math.round((stats.gamesWon / stats.gamesPlayed) * 100)
       : 0;
 
-  const activeStreak = getEffectiveCurrentStreak(stats, todayDateKey);
+  const characterWinPercent =
+    stats.bonusPlayed > 0
+      ? Math.round((stats.bonusWon / stats.bonusPlayed) * 100)
+      : 0;
+
+  const activeEpisodeStreak = getEffectiveEpisodeStreak(stats, todayDateKey);
+  const activeCharacterStreak = getEffectiveCharacterStreak(stats, todayDateKey);
 
   const avgSentences =
     stats.gamesWon > 0
@@ -45,19 +68,29 @@ export function StatsPanel({ stats, todayDateKey, gameState }: StatsPanelProps) 
     stats.attemptDistribution.missed,
   );
 
-  const todayBucket: '1' | '2' | '3' | 'missed' | null = !isCompletedToday
+  const todayBucket: '1' | '2' | '3' | 'missed' | null = !isEpisodeCompletedToday
     ? null
     : gameState.status === 'won'
       ? (String(gameState.attempts.length) as '1' | '2' | '3')
       : 'missed';
 
+  const markCopied = () => {
+    setCopied(true);
+    if (copiedResetTimerRef.current !== null) {
+      window.clearTimeout(copiedResetTimerRef.current);
+    }
+    copiedResetTimerRef.current = window.setTimeout(() => {
+      copiedResetTimerRef.current = null;
+      setCopied(false);
+    }, 2500);
+  };
+
   const handleShare = async () => {
-    if (!gameState || gameState.status === 'playing') return;
-    const summary = buildShareSummary(gameState);
+    if (!gameState || !isGameFullyCompleted(gameState)) return;
+    const summary = buildShareSummary(gameState, puzzle);
     try {
       await navigator.clipboard.writeText(summary);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2500);
+      markCopied();
     } catch {
       // Fallback for restricted clipboard environments
       const textarea = document.createElement('textarea');
@@ -68,8 +101,7 @@ export function StatsPanel({ stats, todayDateKey, gameState }: StatsPanelProps) 
       textarea.select();
       document.execCommand('copy');
       document.body.removeChild(textarea);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2500);
+      markCopied();
     }
   };
 
@@ -87,7 +119,7 @@ export function StatsPanel({ stats, todayDateKey, gameState }: StatsPanelProps) 
   return (
     <div className="space-y-5">
       {/* KPI Tiles */}
-      <dl className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+      <dl className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
         <div className="rounded-md border border-[#d6cebc] bg-[#f6f2e8] p-3 text-center">
           <dt className="text-[11px] font-bold tracking-wider text-[#5c584f] uppercase">
             Played
@@ -99,32 +131,23 @@ export function StatsPanel({ stats, todayDateKey, gameState }: StatsPanelProps) 
 
         <div className="rounded-md border border-[#d6cebc] bg-[#f6f2e8] p-3 text-center">
           <dt className="text-[11px] font-bold tracking-wider text-[#5c584f] uppercase">
-            Win %
+            Episode Win %
           </dt>
           <dd className="mt-0.5 text-2xl font-extrabold text-[#162642]">
-            {winPercent}%
+            {episodeWinPercent}%
           </dd>
         </div>
 
         <div className="rounded-md border border-[#d6cebc] bg-[#f6f2e8] p-3 text-center">
           <dt className="text-[11px] font-bold tracking-wider text-[#5c584f] uppercase">
-            Streak
+            Character Win %
           </dt>
           <dd className="mt-0.5 text-2xl font-extrabold text-[#162642]">
-            {activeStreak}
+            {characterWinPercent}%
           </dd>
         </div>
 
         <div className="rounded-md border border-[#d6cebc] bg-[#f6f2e8] p-3 text-center">
-          <dt className="text-[11px] font-bold tracking-wider text-[#5c584f] uppercase">
-            Max Streak
-          </dt>
-          <dd className="mt-0.5 text-2xl font-extrabold text-[#162642]">
-            {stats.maxStreak}
-          </dd>
-        </div>
-
-        <div className="col-span-2 rounded-md border border-[#d6cebc] bg-[#f6f2e8] p-3 text-center sm:col-span-1">
           <dt className="text-[11px] font-bold tracking-wider text-[#5c584f] uppercase">
             Avg Lines
           </dt>
@@ -133,6 +156,65 @@ export function StatsPanel({ stats, todayDateKey, gameState }: StatsPanelProps) 
           </dd>
         </div>
       </dl>
+
+      {/* Separate Episode & Character Streak Fields */}
+      <div>
+        <h3 className="flex items-center gap-1.5 text-xs font-extrabold tracking-wider text-[#162642] uppercase">
+          <Flame className="h-3.5 w-3.5 text-[#c88a18]" aria-hidden="true" />
+          <span>Streaks</span>
+        </h3>
+        <dl className="mt-2.5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="flex items-center justify-between rounded-md border border-[#c8bfaa] bg-[#f6f2e8] px-4 py-3">
+            <div className="flex items-center gap-2.5">
+              <div
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-[#162642] text-[#fae27a]"
+                aria-hidden="true"
+              >
+                <Clapperboard className="h-4 w-4" aria-hidden="true" />
+              </div>
+              <div>
+                <dt className="text-xs font-extrabold tracking-wide text-[#162642] uppercase">
+                  Episode Streak
+                </dt>
+                <dd className="text-[11px] font-semibold text-[#5c584f]">
+                  Best: {stats.maxStreak}
+                </dd>
+              </div>
+            </div>
+            <dd
+              data-testid="episode-streak-value"
+              className="text-2xl font-extrabold text-[#162642]"
+            >
+              {activeEpisodeStreak}
+            </dd>
+          </div>
+
+          <div className="flex items-center justify-between rounded-md border border-[#c8bfaa] bg-[#f6f2e8] px-4 py-3">
+            <div className="flex items-center gap-2.5">
+              <div
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-[#c88a18] text-white"
+                aria-hidden="true"
+              >
+                <UserCheck className="h-4 w-4" aria-hidden="true" />
+              </div>
+              <div>
+                <dt className="text-xs font-extrabold tracking-wide text-[#162642] uppercase">
+                  Character Streak
+                </dt>
+                <dd className="text-[11px] font-semibold text-[#5c584f]">
+                  Best: {stats.maxCharacterStreak}
+                </dd>
+              </div>
+            </div>
+            <dd
+              data-testid="character-streak-value"
+              className="text-2xl font-extrabold text-[#162642]"
+            >
+              {activeCharacterStreak}
+            </dd>
+          </div>
+        </dl>
+      </div>
 
       {/* Attempt Distribution */}
       <div>
@@ -181,7 +263,7 @@ export function StatsPanel({ stats, todayDateKey, gameState }: StatsPanelProps) 
           </strong>
         </div>
 
-        {isCompletedToday && (
+        {isShareReadyToday && (
           <div className="flex items-center gap-2">
             <button
               type="button"

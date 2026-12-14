@@ -1,8 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Clock, Clapperboard, Flame, Share2, UserCheck } from 'lucide-react';
+import {
+  AlertCircle,
+  Check,
+  Clock,
+  Clapperboard,
+  Flame,
+  Share2,
+  UserCheck,
+} from 'lucide-react';
 import type { DailyGameState, DailyPuzzle, UserStats } from '../types/game';
 import { getCountdownToLocalMidnight } from '../lib/dateUtils';
 import { buildShareSummary, isGameFullyCompleted } from '../lib/gameEngine';
+import { shareResultsMessage } from '../lib/share';
 import {
   getEffectiveCharacterStreak,
   getEffectiveEpisodeStreak,
@@ -22,8 +31,14 @@ export function StatsPanel({
   puzzle = null,
 }: StatsPanelProps) {
   const [countdown, setCountdown] = useState(() => getCountdownToLocalMidnight());
-  const [copied, setCopied] = useState(false);
-  const copiedResetTimerRef = useRef<number | null>(null);
+  const [shareFeedback, setShareFeedback] = useState<'idle' | 'copied' | 'failed'>(
+    'idle',
+  );
+  const [statusMessage, setStatusMessage] = useState('');
+  const feedbackResetTimerRef = useRef<number | null>(null);
+  const lastStatusMessageRef = useRef('');
+  const shareInFlightRef = useRef(false);
+  const isMountedRef = useRef(true);
 
   const isEpisodeCompletedToday =
     gameState !== null && gameState.status !== 'playing';
@@ -31,16 +46,27 @@ export function StatsPanel({
     gameState !== null && isGameFullyCompleted(gameState);
 
   useEffect(() => {
+    isMountedRef.current = true;
     const timer = window.setInterval(() => {
       setCountdown(getCountdownToLocalMidnight());
     }, 1000);
     return () => {
+      isMountedRef.current = false;
       window.clearInterval(timer);
-      if (copiedResetTimerRef.current !== null) {
-        window.clearTimeout(copiedResetTimerRef.current);
+      if (feedbackResetTimerRef.current !== null) {
+        window.clearTimeout(feedbackResetTimerRef.current);
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (feedbackResetTimerRef.current !== null) {
+      window.clearTimeout(feedbackResetTimerRef.current);
+      feedbackResetTimerRef.current = null;
+    }
+    setShareFeedback('idle');
+    setStatusMessage('');
+  }, [gameState?.dateKey]);
 
   const episodeWinPercent =
     stats.gamesPlayed > 0
@@ -74,34 +100,54 @@ export function StatsPanel({
       ? (String(gameState.attempts.length) as '1' | '2' | '3')
       : 'missed';
 
-  const markCopied = () => {
-    setCopied(true);
-    if (copiedResetTimerRef.current !== null) {
-      window.clearTimeout(copiedResetTimerRef.current);
+  const clearFeedback = () => {
+    if (feedbackResetTimerRef.current !== null) {
+      window.clearTimeout(feedbackResetTimerRef.current);
+      feedbackResetTimerRef.current = null;
     }
-    copiedResetTimerRef.current = window.setTimeout(() => {
-      copiedResetTimerRef.current = null;
-      setCopied(false);
+    setShareFeedback('idle');
+    setStatusMessage('');
+  };
+
+  const showFeedback = (nextState: 'copied' | 'failed', baseMessage: string) => {
+    if (feedbackResetTimerRef.current !== null) {
+      window.clearTimeout(feedbackResetTimerRef.current);
+    }
+    // Append a non-breaking space when repeating an identical live-region string so VoiceOver re-announces it
+    const nextMessage =
+      baseMessage === lastStatusMessageRef.current
+        ? `${baseMessage}\u00A0`
+        : baseMessage;
+    lastStatusMessageRef.current = nextMessage;
+
+    setShareFeedback(nextState);
+    setStatusMessage(nextMessage);
+    feedbackResetTimerRef.current = window.setTimeout(() => {
+      feedbackResetTimerRef.current = null;
+      setShareFeedback('idle');
+      setStatusMessage('');
     }, 2500);
   };
 
   const handleShare = async () => {
-    if (!gameState || !isGameFullyCompleted(gameState)) return;
+    if (!gameState || !isGameFullyCompleted(gameState) || shareInFlightRef.current) {
+      return;
+    }
     const summary = buildShareSummary(gameState, puzzle);
+    shareInFlightRef.current = true;
     try {
-      await navigator.clipboard.writeText(summary);
-      markCopied();
-    } catch {
-      // Fallback for restricted clipboard environments
-      const textarea = document.createElement('textarea');
-      textarea.value = summary;
-      textarea.style.position = 'fixed';
-      textarea.style.opacity = '0';
-      document.body.appendChild(textarea);
-      textarea.select();
-      document.execCommand('copy');
-      document.body.removeChild(textarea);
-      markCopied();
+      const outcome = await shareResultsMessage(summary);
+      if (!isMountedRef.current) return;
+
+      if (outcome === 'copied') {
+        showFeedback('copied', 'Daily game results copied to clipboard.');
+      } else if (outcome === 'failed') {
+        showFeedback('failed', 'Unable to copy daily game results.');
+      } else {
+        clearFeedback();
+      }
+    } finally {
+      shareInFlightRef.current = false;
     }
   };
 
@@ -268,12 +314,21 @@ export function StatsPanel({
             <button
               type="button"
               onClick={handleShare}
-              className="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-md bg-[#166534] px-4 py-2.5 text-xs font-bold tracking-wide text-white uppercase shadow-xs transition hover:bg-[#14532d] sm:w-auto"
+              className={`inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-md px-4 py-2.5 text-xs font-bold tracking-wide text-white uppercase shadow-xs transition sm:w-auto ${
+                shareFeedback === 'failed'
+                  ? 'bg-[#991b1b] hover:bg-[#7f1d1d]'
+                  : 'bg-[#166534] hover:bg-[#14532d]'
+              }`}
             >
-              {copied ? (
+              {shareFeedback === 'copied' ? (
                 <>
                   <Check className="h-4 w-4" aria-hidden="true" />
                   <span>Copied Report!</span>
+                </>
+              ) : shareFeedback === 'failed' ? (
+                <>
+                  <AlertCircle className="h-4 w-4" aria-hidden="true" />
+                  <span>Copy Failed</span>
                 </>
               ) : (
                 <>
@@ -287,7 +342,7 @@ export function StatsPanel({
       </div>
 
       <div role="status" aria-live="polite" className="visually-hidden">
-        {copied ? 'Daily game results copied to clipboard.' : ''}
+        {statusMessage}
       </div>
     </div>
   );

@@ -107,6 +107,12 @@ input[type="text"] {
   }
 }
 
+/* Defer off-screen archive items below the initial modal fold */
+.archive-item-deferred {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 52px;
+}
+
 /* Native modal dialog scroll containment & backdrop */
 dialog:modal {
   overscroll-behavior: contain;

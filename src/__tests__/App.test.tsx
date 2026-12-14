@@ -6,9 +6,9 @@ import * as dateUtils from '../lib/dateUtils';
 import * as puzzleLoader from '../lib/puzzleLoader';
 import App from '../App';
 
-const mockDec13Puzzle: DailyPuzzle = {
-  puzzleNumber: 13,
-  dateKey: '2026-12-13',
+const mockDec14Puzzle: DailyPuzzle = {
+  puzzleNumber: 348,
+  dateKey: '2026-12-14',
   season: 4,
   episode: 9,
   startLineIndex: 5,
@@ -42,9 +42,9 @@ const mockDec13Puzzle: DailyPuzzle = {
   ],
 };
 
-const mockDec01Puzzle: DailyPuzzle = {
+const mockJan01Puzzle: DailyPuzzle = {
   puzzleNumber: 1,
-  dateKey: '2026-12-01',
+  dateKey: '2026-01-01',
   season: 2,
   episode: 1,
   startLineIndex: 1,
@@ -71,10 +71,10 @@ const mockDec01Puzzle: DailyPuzzle = {
 };
 
 function makeDatedPuzzle(dateKey: string): DailyPuzzle {
-  if (dateKey === '2026-12-01') return mockDec01Puzzle;
+  if (dateKey === '2026-01-01') return mockJan01Puzzle;
   const puzzleNumber = dateUtils.getPuzzleNumberForDate(dateKey);
   return {
-    ...mockDec13Puzzle,
+    ...mockDec14Puzzle,
     dateKey,
     puzzleNumber,
   };
@@ -84,7 +84,7 @@ describe('App full daily flow with bonus round & puzzle archive', () => {
   beforeEach(() => {
     window.localStorage.clear();
     vi.restoreAllMocks();
-    vi.spyOn(dateUtils, 'getLocalDateKey').mockReturnValue('2026-12-13');
+    vi.spyOn(dateUtils, 'getLocalDateKey').mockReturnValue('2026-12-14');
     vi.spyOn(puzzleLoader, 'fetchDailyPuzzle').mockImplementation(
       async (dateKey: string) => makeDatedPuzzle(dateKey),
     );
@@ -178,17 +178,23 @@ describe('App full daily flow with bonus round & puzzle archive', () => {
     expect(screen.getByTestId('episode-streak-value')).toHaveTextContent('1');
     expect(screen.getByTestId('character-streak-value')).toHaveTextContent('1');
 
-    // Shareable report includes puzzle date, italicized starting line, and bonus round outcome
+    // Shareable report includes puzzle date, blank-line-wrapped italicized starting line, bonus round outcome, and app link
     await user.click(screen.getByRole('button', { name: /share results/i }));
     expect(writeTextMock).toHaveBeenCalledTimes(1);
     const sharedText = String(writeTextMock.mock.calls[0]?.[0] ?? '');
-    expect(sharedText).toContain("That's When She Said #13 · Dec 13, 2026");
-    expect(sharedText).toContain(
+    expect(sharedText.split('\n')).toEqual([
+      "That's When She Said #348 · Dec 14, 2026 ☕📎 (2/3 tries)",
+      '',
       '“𝘚𝘰𝘮𝘦𝘵𝘪𝘮𝘦𝘴 𝘐 𝘸𝘪𝘭𝘭 𝘫𝘶𝘴𝘵 𝘴𝘵𝘢𝘯𝘥 𝘩𝘦𝘳𝘦 𝘢𝘯𝘥 𝘸𝘢𝘵𝘤𝘩 𝘵𝘦𝘭𝘦𝘷𝘪𝘴𝘪𝘰𝘯 𝘧𝘰𝘳 𝘩𝘰𝘶𝘳𝘴.”',
-    );
-    expect(sharedText).toContain('Bonus (Who said it): 🗣️🟩');
+      '',
+      'Try 1: 📄3/6 🟩🟥',
+      'Try 2: 📄3/6 🟩🟩',
+      'Bonus (Who said it): 🗣️🟩',
+      '',
+      'https://thatswhenshesaid.netlify.app',
+    ]);
 
-    // Header Stats modal also shares the puzzle date and italicized starting line
+    // Header Stats modal also shares the full formatted report with app link
     await user.click(screen.getByRole('button', { name: /^stats$/i }));
     const modalShareButtons = screen.getAllByRole('button', {
       name: /share results|copied report/i,
@@ -196,10 +202,87 @@ describe('App full daily flow with bonus round & puzzle archive', () => {
     await user.click(modalShareButtons[modalShareButtons.length - 1]);
     expect(writeTextMock).toHaveBeenCalledTimes(2);
     const modalSharedText = String(writeTextMock.mock.calls[1]?.[0] ?? '');
-    expect(modalSharedText).toContain("That's When She Said #13 · Dec 13, 2026");
-    expect(modalSharedText).toContain(
-      '“𝘚𝘰𝘮𝘦𝘵𝘪𝘮𝘦𝘴 𝘐 𝘸𝘪𝘭𝘭 𝘫𝘶𝘴𝘵 𝘴𝘵𝘢𝘯𝘥 𝘩𝘦𝘳𝘦 𝘢𝘯𝘥 𝘸𝘢𝘵𝘤𝘩 𝘵𝘦𝘭𝘦𝘷𝘪𝘴𝘪𝘰𝘯 𝘧𝘰𝘳 𝘩𝘰𝘶𝘳𝘴.”',
-    );
+    expect(modalSharedText).toBe(sharedText);
+  });
+
+  it('opens the native mobile share sheet via navigator.share on mobile devices instead of copying to clipboard', async () => {
+    const user = userEvent.setup();
+    const originalUserAgent = navigator.userAgent;
+    const shareMock = vi.fn().mockResolvedValue(undefined);
+    const writeTextMock = vi.fn().mockResolvedValue(undefined);
+
+    Object.defineProperty(navigator, 'userAgent', {
+      value:
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1',
+      configurable: true,
+    });
+    Object.defineProperty(navigator, 'share', {
+      value: shareMock,
+      configurable: true,
+    });
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: writeTextMock },
+      configurable: true,
+    });
+
+    try {
+      render(<App />);
+
+      await waitFor(() => {
+        expect(
+          screen.getByText(
+            /Sometimes I will just stand here and watch television for hours/i,
+          ),
+        ).toBeInTheDocument();
+      });
+
+      await user.selectOptions(screen.getByLabelText(/season/i), '4');
+      await user.selectOptions(screen.getByLabelText(/^episode$/i), '9');
+      await user.click(screen.getByRole('button', { name: /submit guess/i }));
+
+      const characterInput = await screen.findByRole('combobox', {
+        name: /character name/i,
+      });
+      await user.type(characterInput, 'Mich');
+      await user.click(
+        await screen.findByRole('option', { name: /Michael Scott/i }),
+      );
+      await user.click(
+        screen.getByRole('button', { name: /submit bonus guess/i }),
+      );
+
+      const shareButton = await screen.findByRole('button', {
+        name: /share results/i,
+      });
+      await user.click(shareButton);
+
+      expect(shareMock).toHaveBeenCalledTimes(1);
+      expect(shareMock).toHaveBeenCalledWith({
+        text: [
+          "That's When She Said #348 · Dec 14, 2026 ☕📎 (1/3 tries)",
+          '',
+          '“𝘚𝘰𝘮𝘦𝘵𝘪𝘮𝘦𝘴 𝘐 𝘸𝘪𝘭𝘭 𝘫𝘶𝘴𝘵 𝘴𝘵𝘢𝘯𝘥 𝘩𝘦𝘳𝘦 𝘢𝘯𝘥 𝘸𝘢𝘵𝘤𝘩 𝘵𝘦𝘭𝘦𝘷𝘪𝘴𝘪𝘰𝘯 𝘧𝘰𝘳 𝘩𝘰𝘶𝘳𝘴.”',
+          '',
+          'Try 1: 📄1/6 🟩🟩',
+          'Bonus (Who said it): 🗣️🟩',
+          '',
+          'https://thatswhenshesaid.netlify.app',
+        ].join('\n'),
+      });
+      expect(writeTextMock).not.toHaveBeenCalled();
+      expect(
+        screen.queryByRole('button', { name: /copied report/i }),
+      ).not.toBeInTheDocument();
+    } finally {
+      Object.defineProperty(navigator, 'userAgent', {
+        value: originalUserAgent,
+        configurable: true,
+      });
+      Object.defineProperty(navigator, 'share', {
+        value: undefined,
+        configurable: true,
+      });
+    }
   });
 
   it('triggers bonus round even after failing all 3 episode attempts and tracks character streak independently', async () => {
@@ -245,7 +328,7 @@ describe('App full daily flow with bonus round & puzzle archive', () => {
     expect(screen.getByTestId('character-streak-value')).toHaveTextContent('0');
   });
 
-  it('lists 12 prior days back to Dec 01 in the Archive, allows solving previous puzzles, and preserves each day’s progress', async () => {
+  it('lists all prior days back to Jan 01, 2026 in the Archive, allows solving previous puzzles, and preserves each day’s progress', async () => {
     const user = userEvent.setup();
     render(<App />);
 
@@ -255,29 +338,34 @@ describe('App full daily flow with bonus round & puzzle archive', () => {
       ).toBeInTheDocument();
     });
 
-    // Next Memo is disabled on today (Dec 13), Previous Memo is enabled
+    // Next Memo is disabled on today (Dec 14), Previous Memo is enabled
     expect(screen.getByRole('button', { name: /next memo/i })).toBeDisabled();
     expect(screen.getByRole('button', { name: /previous memo/i })).toBeEnabled();
+
+    // Verify How to Play reflects Jan 1, 2026 starting date dynamically
+    await user.click(screen.getByRole('button', { name: /how to play/i }));
+    expect(screen.getByText('Jan 1, 2026')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /close dialog/i }));
 
     // Start today's puzzle (add 1 extra line) before switching to the archive
     await user.click(screen.getByRole('button', { name: /add next line/i }));
     expect(screen.getByText(/I love this plasma screen/i)).toBeInTheDocument();
 
-    // Open Archive modal from Header and verify 13 available memos (#013 Dec 13 down to #001 Dec 1)
+    // Open Archive modal from Header and verify 348 available memos (#348 Dec 14 down to #001 Jan 1)
     await user.click(screen.getByRole('button', { name: /^archive$/i }));
     const archiveList = screen.getByRole('list', {
       name: /available daily memos/i,
     });
-    const archiveItems = within(archiveList).getAllByRole('listitem');
-    expect(archiveItems).toHaveLength(13);
-    expect(archiveItems[0]).toHaveTextContent('#013');
-    expect(archiveItems[0]).toHaveTextContent('Dec 13, 2026');
+    const archiveItems = Array.from(archiveList.querySelectorAll(':scope > li'));
+    expect(archiveItems).toHaveLength(348);
+    expect(archiveItems[0]).toHaveTextContent('#348');
+    expect(archiveItems[0]).toHaveTextContent('Dec 14, 2026');
     expect(archiveItems[0]).toHaveTextContent('In Progress');
-    expect(archiveItems[12]).toHaveTextContent('#001');
-    expect(archiveItems[12]).toHaveTextContent('Dec 1, 2026');
+    expect(archiveItems[347]).toHaveTextContent('#001');
+    expect(archiveItems[347]).toHaveTextContent('Jan 1, 2026');
 
-    // Pick Dec 1, 2026 (Memo #001)
-    await user.click(within(archiveItems[12]).getByRole('button'));
+    // Pick Jan 1, 2026 (Memo #001)
+    await user.click(within(archiveItems[347] as HTMLElement).getByRole('button'));
 
     await waitFor(() => {
       expect(
@@ -285,12 +373,12 @@ describe('App full daily flow with bonus round & puzzle archive', () => {
       ).toBeInTheDocument();
     });
 
-    // On Dec 01 (#001), Previous Memo is disabled and Back to Today is shown
+    // On Jan 01 (#001), Previous Memo is disabled and Back to Today is shown
     expect(screen.getByRole('button', { name: /previous memo/i })).toBeDisabled();
     expect(screen.getByRole('button', { name: /next memo/i })).toBeEnabled();
     expect(screen.getByRole('button', { name: /back to today/i })).toBeInTheDocument();
 
-    // Solve Dec 01 (Season 2, Episode 1: The Dundies + Michael)
+    // Solve Jan 01 (Season 2, Episode 1: The Dundies + Michael)
     await user.selectOptions(screen.getByLabelText(/season/i), '2');
     await user.selectOptions(screen.getByLabelText(/^episode$/i), '1');
     await user.click(screen.getByRole('button', { name: /submit guess/i }));
@@ -310,10 +398,10 @@ describe('App full daily flow with bonus round & puzzle archive', () => {
       ).toBeInTheDocument();
     });
 
-    // Solving Dec 01 alone does not claim an active today streak on Dec 13
+    // Solving Jan 01 alone does not claim an active today streak on Dec 14
     expect(screen.getByTestId('episode-streak-value')).toHaveTextContent('0');
 
-    // Return to Today (Dec 13) and verify in-progress extra line was preserved!
+    // Return to Today (Dec 14) and verify in-progress extra line was preserved!
     await user.click(screen.getByRole('button', { name: /back to today/i }));
     await waitFor(() => {
       expect(

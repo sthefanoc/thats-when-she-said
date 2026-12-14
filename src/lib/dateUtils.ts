@@ -1,7 +1,7 @@
 const MS_PER_DAY = 86_400_000;
 
-/** Launch date for Daily Memo #1 (12 days prior to Dec 13, 2026) */
-export const EPOCH_DATE_KEY = '2026-12-01';
+/** Launch date for Daily Memo #1 (Jan 01, 2026) */
+export const EPOCH_DATE_KEY = '2026-01-01';
 
 export interface ArchiveDateEntry {
   dateKey: string;

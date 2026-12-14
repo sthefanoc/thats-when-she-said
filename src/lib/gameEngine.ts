@@ -9,6 +9,7 @@ import { formatShortDate } from './dateUtils';
 
 export const MAX_EXTRA_LINES = 5;
 export const MAX_ATTEMPTS = 3;
+export const SHARE_APP_URL = 'https://thatswhenshesaid.netlify.app';
 
 export function createInitialGameState(puzzle: DailyPuzzle): DailyGameState {
   const startLine = puzzle.lines[puzzle.startLineIndex];
@@ -280,25 +281,29 @@ export function buildShareSummary(
         .replace(/\s+/g, ' ')
         .trim()
     : '';
+  const cleanQuote = rawStartingLine
+    ? unwrapSingleOuterQuotes(rawStartingLine)
+    : '';
 
-  if (rawStartingLine) {
-    const cleanQuote = unwrapSingleOuterQuotes(rawStartingLine);
-    if (cleanQuote) {
-      lines.push(`“${toItalicText(cleanQuote)}”`);
-    }
-  }
-
-  const rows = state.attempts.map((a) => {
+  const resultLines = state.attempts.map((a) => {
     const seasonBox = a.seasonCorrect ? '🟩' : '🟥';
     const epBox = a.episodeCorrect ? '🟩' : '🟥';
     return `Try ${a.attemptNumber}: 📄${a.linesUsed}/${maxLines} ${seasonBox}${epBox}`;
   });
-  lines.push(...rows);
 
   if (state.bonusCorrect !== null) {
     const bonusBox = state.bonusCorrect ? '🟩' : '🟥';
-    lines.push(`Bonus (Who said it): 🗣️${bonusBox}`);
+    resultLines.push(`Bonus (Who said it): 🗣️${bonusBox}`);
   }
+
+  if (cleanQuote) {
+    lines.push('', `“${toItalicText(cleanQuote)}”`);
+    if (resultLines.length > 0) {
+      lines.push('');
+    }
+  }
+
+  lines.push(...resultLines, '', SHARE_APP_URL);
 
   return lines.join('\n');
 }

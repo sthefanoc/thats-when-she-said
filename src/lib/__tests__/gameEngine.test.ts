@@ -3,6 +3,7 @@ import type { DailyPuzzle } from '../../types/game';
 import {
   MAX_ATTEMPTS,
   MAX_EXTRA_LINES,
+  SHARE_APP_URL,
   addNextLine,
   addPreviousLine,
   buildShareSummary,
@@ -160,17 +161,18 @@ describe('gameEngine', () => {
     expect(isGameFullyCompleted(state)).toBe(true);
 
     const share = buildShareSummary(state, puzzle);
-    const shareLines = share.split('\n');
-    expect(shareLines[0]).toBe(
+    expect(share.split('\n')).toEqual([
       "That's When She Said #1 · Dec 13, 2026 ☕📎 (3/3 tries)",
-    );
-    expect(shareLines[1]).toBe(
+      '',
       '“𝘚𝘰𝘮𝘦𝘵𝘪𝘮𝘦𝘴 𝘐 𝘸𝘪𝘭𝘭 𝘫𝘶𝘴𝘵 𝘴𝘵𝘢𝘯𝘥 𝘩𝘦𝘳𝘦 𝘢𝘯𝘥 𝘸𝘢𝘵𝘤𝘩 𝘵𝘦𝘭𝘦𝘷𝘪𝘴𝘪𝘰𝘯 𝘧𝘰𝘳 𝘩𝘰𝘶𝘳𝘴.”',
-    );
-    expect(share).toContain('Try 1: 📄1/6 🟥🟥');
-    expect(share).toContain('Try 2: 📄3/6 🟩🟥');
-    expect(share).toContain('Try 3: 📄4/6 🟩🟩');
-    expect(share).toContain('Bonus (Who said it): 🗣️🟩');
+      '',
+      'Try 1: 📄1/6 🟥🟥',
+      'Try 2: 📄3/6 🟩🟥',
+      'Try 3: 📄4/6 🟩🟩',
+      'Bonus (Who said it): 🗣️🟩',
+      '',
+      SHARE_APP_URL,
+    ]);
   });
 
   it('transitions to bonus round after 3 failed episode attempts and records missed bonus in share text', () => {
@@ -195,9 +197,10 @@ describe('gameEngine', () => {
     expect(share).toContain('#1 · Dec 13, 2026');
     expect(share).toContain('(X/3 tries)');
     expect(share).toContain(
-      '“𝘚𝘰𝘮𝘦𝘵𝘪𝘮𝘦𝘴 𝘐 𝘸𝘪𝘭𝘭 𝘫𝘶𝘴𝘵 𝘴𝘵𝘢𝘯𝘥 𝘩𝘦𝘳𝘦 𝘢𝘯𝘥 𝘸𝘢𝘵𝘤𝘩 𝘵𝘦𝘭𝘦𝘷𝘪𝘴𝘪𝘰𝘯 𝘧𝘰𝘳 𝘩𝘰𝘶𝘳𝘴.”',
+      '\n\n“𝘚𝘰𝘮𝘦𝘵𝘪𝘮𝘦𝘴 𝘐 𝘸𝘪𝘭𝘭 𝘫𝘶𝘴𝘵 𝘴𝘵𝘢𝘯𝘥 𝘩𝘦𝘳𝘦 𝘢𝘯𝘥 𝘸𝘢𝘵𝘤𝘩 𝘵𝘦𝘭𝘦𝘷𝘪𝘴𝘪𝘰𝘯 𝘧𝘰𝘳 𝘩𝘰𝘶𝘳𝘴.”\n\n',
     );
     expect(share).toContain('Bonus (Who said it): 🗣️🟥');
+    expect(share.endsWith(`\n\n${SHARE_APP_URL}`)).toBe(true);
   });
 
   it('formats italic text cleanly and handles missing puzzle or pre-quoted starting lines in share summary', () => {
@@ -214,6 +217,8 @@ describe('gameEngine', () => {
       "That's When She Said #1 · Dec 13, 2026 ☕📎 (1/3 tries)",
       'Try 1: 📄1/6 🟩🟩',
       'Bonus (Who said it): 🗣️🟩',
+      '',
+      SHARE_APP_URL,
     ]);
 
     const mismatchedPuzzle = { ...puzzle, puzzleNumber: 99, dateKey: '2027-03-19' };
@@ -233,7 +238,7 @@ describe('gameEngine', () => {
           : line,
       ),
     };
-    expect(buildShareSummary(state, singleQuotedPuzzle).split('\n')[1]).toBe(
+    expect(buildShareSummary(state, singleQuotedPuzzle).split('\n')[2]).toBe(
       '“𝘎𝘰𝘵𝘵𝘢 𝘨𝘰!”',
     );
 
@@ -246,7 +251,7 @@ describe('gameEngine', () => {
           : line,
       ),
     };
-    expect(buildShareSummary(state, multiQuotedPuzzle).split('\n')[1]).toBe(
+    expect(buildShareSummary(state, multiQuotedPuzzle).split('\n')[2]).toBe(
       '“"𝘏𝘪" 𝘢𝘯𝘥 "𝘉𝘺𝘦"”',
     );
   });

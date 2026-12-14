@@ -178,17 +178,23 @@ describe('App full daily flow with bonus round & puzzle archive', () => {
     expect(screen.getByTestId('episode-streak-value')).toHaveTextContent('1');
     expect(screen.getByTestId('character-streak-value')).toHaveTextContent('1');
 
-    // Shareable report includes puzzle date, italicized starting line, and bonus round outcome
+    // Shareable report includes puzzle date, blank-line-wrapped italicized starting line, bonus round outcome, and app link
     await user.click(screen.getByRole('button', { name: /share results/i }));
     expect(writeTextMock).toHaveBeenCalledTimes(1);
     const sharedText = String(writeTextMock.mock.calls[0]?.[0] ?? '');
-    expect(sharedText).toContain("That's When She Said #348 · Dec 14, 2026");
-    expect(sharedText).toContain(
+    expect(sharedText.split('\n')).toEqual([
+      "That's When She Said #348 · Dec 14, 2026 ☕📎 (2/3 tries)",
+      '',
       '“𝘚𝘰𝘮𝘦𝘵𝘪𝘮𝘦𝘴 𝘐 𝘸𝘪𝘭𝘭 𝘫𝘶𝘴𝘵 𝘴𝘵𝘢𝘯𝘥 𝘩𝘦𝘳𝘦 𝘢𝘯𝘥 𝘸𝘢𝘵𝘤𝘩 𝘵𝘦𝘭𝘦𝘷𝘪𝘴𝘪𝘰𝘯 𝘧𝘰𝘳 𝘩𝘰𝘶𝘳𝘴.”',
-    );
-    expect(sharedText).toContain('Bonus (Who said it): 🗣️🟩');
+      '',
+      'Try 1: 📄3/6 🟩🟥',
+      'Try 2: 📄3/6 🟩🟩',
+      'Bonus (Who said it): 🗣️🟩',
+      '',
+      'https://thatswhenshesaid.netlify.app',
+    ]);
 
-    // Header Stats modal also shares the puzzle date and italicized starting line
+    // Header Stats modal also shares the full formatted report with app link
     await user.click(screen.getByRole('button', { name: /^stats$/i }));
     const modalShareButtons = screen.getAllByRole('button', {
       name: /share results|copied report/i,
@@ -196,10 +202,87 @@ describe('App full daily flow with bonus round & puzzle archive', () => {
     await user.click(modalShareButtons[modalShareButtons.length - 1]);
     expect(writeTextMock).toHaveBeenCalledTimes(2);
     const modalSharedText = String(writeTextMock.mock.calls[1]?.[0] ?? '');
-    expect(modalSharedText).toContain("That's When She Said #348 · Dec 14, 2026");
-    expect(modalSharedText).toContain(
-      '“𝘚𝘰𝘮𝘦𝘵𝘪𝘮𝘦𝘴 𝘐 𝘸𝘪𝘭𝘭 𝘫𝘶𝘴𝘵 𝘴𝘵𝘢𝘯𝘥 𝘩𝘦𝘳𝘦 𝘢𝘯𝘥 𝘸𝘢𝘵𝘤𝘩 𝘵𝘦𝘭𝘦𝘷𝘪𝘴𝘪𝘰𝘯 𝘧𝘰𝘳 𝘩𝘰𝘶𝘳𝘴.”',
-    );
+    expect(modalSharedText).toBe(sharedText);
+  });
+
+  it('opens the native mobile share sheet via navigator.share on mobile devices instead of copying to clipboard', async () => {
+    const user = userEvent.setup();
+    const originalUserAgent = navigator.userAgent;
+    const shareMock = vi.fn().mockResolvedValue(undefined);
+    const writeTextMock = vi.fn().mockResolvedValue(undefined);
+
+    Object.defineProperty(navigator, 'userAgent', {
+      value:
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1',
+      configurable: true,
+    });
+    Object.defineProperty(navigator, 'share', {
+      value: shareMock,
+      configurable: true,
+    });
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: writeTextMock },
+      configurable: true,
+    });
+
+    try {
+      render(<App />);
+
+      await waitFor(() => {
+        expect(
+          screen.getByText(
+            /Sometimes I will just stand here and watch television for hours/i,
+          ),
+        ).toBeInTheDocument();
+      });
+
+      await user.selectOptions(screen.getByLabelText(/season/i), '4');
+      await user.selectOptions(screen.getByLabelText(/^episode$/i), '9');
+      await user.click(screen.getByRole('button', { name: /submit guess/i }));
+
+      const characterInput = await screen.findByRole('combobox', {
+        name: /character name/i,
+      });
+      await user.type(characterInput, 'Mich');
+      await user.click(
+        await screen.findByRole('option', { name: /Michael Scott/i }),
+      );
+      await user.click(
+        screen.getByRole('button', { name: /submit bonus guess/i }),
+      );
+
+      const shareButton = await screen.findByRole('button', {
+        name: /share results/i,
+      });
+      await user.click(shareButton);
+
+      expect(shareMock).toHaveBeenCalledTimes(1);
+      expect(shareMock).toHaveBeenCalledWith({
+        text: [
+          "That's When She Said #348 · Dec 14, 2026 ☕📎 (1/3 tries)",
+          '',
+          '“𝘚𝘰𝘮𝘦𝘵𝘪𝘮𝘦𝘴 𝘐 𝘸𝘪𝘭𝘭 𝘫𝘶𝘴𝘵 𝘴𝘵𝘢𝘯𝘥 𝘩𝘦𝘳𝘦 𝘢𝘯𝘥 𝘸𝘢𝘵𝘤𝘩 𝘵𝘦𝘭𝘦𝘷𝘪𝘴𝘪𝘰𝘯 𝘧𝘰𝘳 𝘩𝘰𝘶𝘳𝘴.”',
+          '',
+          'Try 1: 📄1/6 🟩🟩',
+          'Bonus (Who said it): 🗣️🟩',
+          '',
+          'https://thatswhenshesaid.netlify.app',
+        ].join('\n'),
+      });
+      expect(writeTextMock).not.toHaveBeenCalled();
+      expect(
+        screen.queryByRole('button', { name: /copied report/i }),
+      ).not.toBeInTheDocument();
+    } finally {
+      Object.defineProperty(navigator, 'userAgent', {
+        value: originalUserAgent,
+        configurable: true,
+      });
+      Object.defineProperty(navigator, 'share', {
+        value: undefined,
+        configurable: true,
+      });
+    }
   });
 
   it('triggers bonus round even after failing all 3 episode attempts and tracks character streak independently', async () => {

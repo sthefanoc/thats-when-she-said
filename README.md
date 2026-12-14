@@ -10,7 +10,7 @@ A daily *The Office (US)* dialogue guessing game inspired by Wordle, styled afte
 - **3 Attempts:** On each attempt, pick both the **Season** and **Episode**. Every attempt logs how many sentences you used and checks whether you got the **correct season** and **correct episode**.
 - **Bonus Round ("Guess who said that line"):** After solving the episode or using all 3 attempts, enter a bonus round with a searchable character autocomplete covering all 664 characters from the series to guess who spoke the first line displayed.
 - **Complete Dossier, Dual Streaks & Shareable Report:** Once the bonus round is completed, real character names, episode credits (title, air date, director, writers, IMDb rating), separate **Episode Streak** and **Character Streak** trackers, and a Wordle-style shareable report (including the puzzle date, italicized daily starting line, and bonus round outcome) are unlocked.
-- **Puzzle Archive (Dec 1, 2026 – Present):** Browse the Scranton Branch Filing Cabinet or step backward and forward day-by-day to solve any previous daily puzzle starting from Memo `#001` (`2026-12-01`) with independent per-date progress persistence and chronological streak tracking.
+- **Puzzle Archive (Jan 1, 2026 – Present):** Browse the Scranton Branch Filing Cabinet or step backward and forward day-by-day to solve any previous daily puzzle starting from Memo `#001` (`2026-01-01`) with independent per-date progress persistence and chronological streak tracking.
 
 ## Tech Stack
 

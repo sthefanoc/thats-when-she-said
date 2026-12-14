@@ -44,6 +44,19 @@ export function ArchiveDialog({
   allPuzzleStates,
   onSelectDate,
 }: ArchiveDialogProps) {
+  if (!isOpen) {
+    return (
+      <ModalDialog
+        isOpen={false}
+        onClose={onClose}
+        subtitle="Scranton Branch Filing Cabinet"
+        title="Puzzle Archive"
+      >
+        {null}
+      </ModalDialog>
+    );
+  }
+
   const entries = getAvailablePuzzleDates(todayDateKey);
 
   const items: EnrichedArchiveItem[] = entries.map((entry) => {
@@ -143,19 +156,22 @@ export function ArchiveDialog({
           </div>
         </div>
 
-        {/* Playable Memo List (Newest to Dec 01) */}
+        {/* Playable Memo List (Newest to Jan 01) */}
         <ol
           role="list"
           aria-label="Available daily memos"
           className="space-y-2"
         >
-          {items.map((item) => {
+          {items.map((item, idx) => {
             const isSelected = item.dateKey === selectedDateKey;
             const paddedNum = String(item.puzzleNumber).padStart(3, '0');
             const shortDate = formatShortDate(item.dateKey);
 
             return (
-              <li key={item.dateKey}>
+              <li
+                key={item.dateKey}
+                className={idx >= 12 ? 'archive-item-deferred' : undefined}
+              >
                 <button
                   type="button"
                   onClick={() => handlePick(item.dateKey)}

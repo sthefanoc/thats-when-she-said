@@ -1,3 +1,4 @@
+import { EPOCH_DATE_KEY, formatShortDate } from '../lib/dateUtils';
 import { ModalDialog } from './ModalDialog';
 
 interface HowToPlayDialogProps {
@@ -58,8 +59,8 @@ export function HowToPlayDialog({ isOpen, onClose }: HowToPlayDialogProps) {
           <li>
             <strong>Solve previous puzzles:</strong> Open the{' '}
             <strong>Archive</strong> anytime to catch up on past daily memos back to{' '}
-            <strong>Dec 1, 2026</strong> without losing your progress on today&rsquo;s
-            file.
+            <strong>{formatShortDate(EPOCH_DATE_KEY)}</strong> without losing your
+            progress on today&rsquo;s file.
           </li>
         </ol>
 

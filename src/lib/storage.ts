@@ -375,10 +375,20 @@ export function getArchivePuzzleStatus(
   return 'unsolved';
 }
 
+function getStateProgressRank(state: DailyGameState): number {
+  if (state.bonusGuess !== null) return 300;
+  if (state.status !== 'playing') return 200;
+  return state.attempts.length * 10 + state.beforeCount + state.afterCount;
+}
+
+function getHistoryProgressRank(record: CompletedGameRecord): number {
+  return record.bonusAnswered ? 2 : 1;
+}
+
 /**
  * Re-keys any saved puzzle states or completed history entries whose `puzzleNumber`
- * was recorded under an earlier launch epoch (e.g., Memo #1 played on `2026-12-13`
- * before the archive epoch moved 12 days back to `2026-12-01`) to their canonical
+ * was recorded under an earlier launch epoch (e.g., `2026-12-13` or `2026-12-01`
+ * before the archive epoch moved back to `2026-01-01`) to their canonical
  * schedule date (`EPOCH_DATE_KEY + (puzzleNumber - 1)` days).
  */
 export function reconcileScheduleMigration(): {
@@ -398,20 +408,26 @@ export function reconcileScheduleMigration(): {
       EPOCH_DATE_KEY,
       state.puzzleNumber - 1,
     );
-    if (dateKey === canonicalDateKey) {
-      nextStates[dateKey] = state;
-    } else {
+    const normalizedState =
+      dateKey === canonicalDateKey
+        ? state
+        : {
+            ...state,
+            dateKey: canonicalDateKey,
+          };
+
+    if (dateKey !== canonicalDateKey) {
       statesChanged = true;
-      const existingAtCanonical = rawStates[canonicalDateKey];
-      if (
-        !existingAtCanonical ||
-        existingAtCanonical.puzzleNumber !== state.puzzleNumber
-      ) {
-        nextStates[canonicalDateKey] = {
-          ...state,
-          dateKey: canonicalDateKey,
-        };
-      }
+    }
+
+    const existingInNext = nextStates[canonicalDateKey];
+    if (
+      !existingInNext ||
+      getStateProgressRank(normalizedState) > getStateProgressRank(existingInNext)
+    ) {
+      nextStates[canonicalDateKey] = normalizedState;
+    } else if (existingInNext !== normalizedState) {
+      statesChanged = true;
     }
   }
 
@@ -437,17 +453,18 @@ export function reconcileScheduleMigration(): {
       EPOCH_DATE_KEY,
       record.puzzleNumber - 1,
     );
-    if (dateKey === canonicalDateKey) {
-      nextHistory[dateKey] = record;
-    } else {
+    if (dateKey !== canonicalDateKey) {
       historyChanged = true;
-      const existingAtCanonical = rawStats.history[canonicalDateKey];
-      if (
-        !existingAtCanonical ||
-        existingAtCanonical.puzzleNumber !== record.puzzleNumber
-      ) {
-        nextHistory[canonicalDateKey] = record;
-      }
+    }
+
+    const existingInNext = nextHistory[canonicalDateKey];
+    if (
+      !existingInNext ||
+      getHistoryProgressRank(record) > getHistoryProgressRank(existingInNext)
+    ) {
+      nextHistory[canonicalDateKey] = record;
+    } else if (existingInNext !== record) {
+      historyChanged = true;
     }
   }
 

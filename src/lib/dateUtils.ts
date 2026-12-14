@@ -1,7 +1,27 @@
 const MS_PER_DAY = 86_400_000;
 
-/** Launch date for Daily Memo #1 */
-export const EPOCH_DATE_KEY = '2026-12-13';
+/** Launch date for Daily Memo #1 (12 days prior to Dec 13, 2026) */
+export const EPOCH_DATE_KEY = '2026-12-01';
+
+export interface ArchiveDateEntry {
+  dateKey: string;
+  puzzleNumber: number;
+  isToday: boolean;
+}
+
+/**
+ * Validates that a string is a real Gregorian "YYYY-MM-DD" calendar date without silent rollover.
+ */
+export function isValidDateKey(dateKey: string): boolean {
+  if (!dateKey || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return false;
+  const [y, m, d] = dateKey.split('-').map(Number);
+  const utcDate = new Date(Date.UTC(y, m - 1, d));
+  return (
+    utcDate.getUTCFullYear() === y &&
+    utcDate.getUTCMonth() === m - 1 &&
+    utcDate.getUTCDate() === d
+  );
+}
 
 /**
  * Formats a Date into the user's local calendar date key ("YYYY-MM-DD").
@@ -23,10 +43,68 @@ export function dateKeyToUtcMs(dateKey: string): number {
 }
 
 /**
- * Computes exact whole calendar days between two "YYYY-MM-DD" keys (b - a).
+ * Computes exact whole calendar days between two "YYYY-MM-DD" keys (toDateKey - fromDateKey).
  */
 export function diffCalendarDays(fromDateKey: string, toDateKey: string): number {
   return Math.round((dateKeyToUtcMs(toDateKey) - dateKeyToUtcMs(fromDateKey)) / MS_PER_DAY);
+}
+
+/**
+ * Shifts a "YYYY-MM-DD" date key by `deltaDays` whole calendar days without DST drift.
+ */
+export function addCalendarDays(dateKey: string, deltaDays: number): string {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  const shifted = new Date(Date.UTC(y, m - 1, d + deltaDays));
+  const year = shifted.getUTCFullYear();
+  const month = String(shifted.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(shifted.getUTCDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+/**
+ * Clamps a requested puzzle date key into the playable range [EPOCH_DATE_KEY, todayDateKey].
+ */
+export function clampPuzzleDateKey(dateKey: string, todayDateKey: string): string {
+  if (!isValidDateKey(dateKey)) return todayDateKey;
+  if (diffCalendarDays(EPOCH_DATE_KEY, todayDateKey) < 0) return todayDateKey;
+  if (diffCalendarDays(EPOCH_DATE_KEY, dateKey) < 0) return EPOCH_DATE_KEY;
+  if (diffCalendarDays(dateKey, todayDateKey) < 0) return todayDateKey;
+  return dateKey;
+}
+
+/**
+ * Returns the 1-based puzzle issue number for a calendar date key relative to EPOCH_DATE_KEY.
+ */
+export function getPuzzleNumberForDate(dateKey: string): number {
+  const daysSinceEpoch = diffCalendarDays(EPOCH_DATE_KEY, dateKey);
+  return Math.max(1, daysSinceEpoch + 1);
+}
+
+/**
+ * Returns all playable puzzle dates from `todayDateKey` back to `EPOCH_DATE_KEY` (newest first).
+ */
+export function getAvailablePuzzleDates(todayDateKey: string): ArchiveDateEntry[] {
+  const totalSpan = diffCalendarDays(EPOCH_DATE_KEY, todayDateKey);
+  if (totalSpan < 0) {
+    return [
+      {
+        dateKey: todayDateKey,
+        puzzleNumber: 1,
+        isToday: true,
+      },
+    ];
+  }
+
+  const entries: ArchiveDateEntry[] = [];
+  for (let offset = totalSpan; offset >= 0; offset--) {
+    const dateKey = addCalendarDays(EPOCH_DATE_KEY, offset);
+    entries.push({
+      dateKey,
+      puzzleNumber: offset + 1,
+      isToday: dateKey === todayDateKey,
+    });
+  }
+  return entries;
 }
 
 /**
@@ -37,7 +115,7 @@ export function getDailyScheduleSlot(
   totalCandidates: number,
 ): { puzzleNumber: number; candidateIndex: number } {
   const daysSinceEpoch = diffCalendarDays(EPOCH_DATE_KEY, dateKey);
-  const puzzleNumber = daysSinceEpoch >= 0 ? daysSinceEpoch + 1 : Math.abs(daysSinceEpoch) + 1;
+  const puzzleNumber = Math.max(1, daysSinceEpoch + 1);
   const candidateIndex = ((daysSinceEpoch % totalCandidates) + totalCandidates) % totalCandidates;
   return { puzzleNumber, candidateIndex };
 }
@@ -46,16 +124,9 @@ export function getDailyScheduleSlot(
  * Formats an ISO "YYYY-MM-DD" date string nicely (e.g. "March 24, 2005").
  */
 export function formatDisplayDate(dateKey: string): string {
-  if (!dateKey || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return 'Unknown';
+  if (!isValidDateKey(dateKey)) return 'Unknown';
   const [y, m, d] = dateKey.split('-').map(Number);
   const utcDate = new Date(Date.UTC(y, m - 1, d));
-  if (
-    utcDate.getUTCFullYear() !== y ||
-    utcDate.getUTCMonth() !== m - 1 ||
-    utcDate.getUTCDate() !== d
-  ) {
-    return 'Unknown';
-  }
   return new Intl.DateTimeFormat('en-US', {
     month: 'long',
     day: 'numeric',
@@ -69,16 +140,9 @@ export function formatDisplayDate(dateKey: string): string {
  * Returns an empty string if the date key is missing or invalid.
  */
 export function formatShortDate(dateKey: string): string {
-  if (!dateKey || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return '';
+  if (!isValidDateKey(dateKey)) return '';
   const [y, m, d] = dateKey.split('-').map(Number);
   const utcDate = new Date(Date.UTC(y, m - 1, d));
-  if (
-    utcDate.getUTCFullYear() !== y ||
-    utcDate.getUTCMonth() !== m - 1 ||
-    utcDate.getUTCDate() !== d
-  ) {
-    return '';
-  }
   return new Intl.DateTimeFormat('en-US', {
     month: 'short',
     day: 'numeric',

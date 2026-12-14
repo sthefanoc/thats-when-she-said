@@ -1,4 +1,5 @@
 import {
+  Archive,
   Award,
   Calendar,
   CheckCircle2,
@@ -22,9 +23,17 @@ interface EpisodeDossierProps {
   puzzle: DailyPuzzle;
   gameState: DailyGameState;
   stats: UserStats;
+  todayDateKey: string;
+  onOpenArchive?: () => void;
 }
 
-export function EpisodeDossier({ puzzle, gameState, stats }: EpisodeDossierProps) {
+export function EpisodeDossier({
+  puzzle,
+  gameState,
+  stats,
+  todayDateKey,
+  onOpenArchive,
+}: EpisodeDossierProps) {
   if (!isGameFullyCompleted(gameState)) {
     return null;
   }
@@ -203,12 +212,24 @@ export function EpisodeDossier({ puzzle, gameState, stats }: EpisodeDossierProps
 
         {/* Local User Stats Summary */}
         <div className="mt-6">
-          <h3 className="font-corporate mb-3 text-base font-bold text-[#162642]">
-            Your Branch Performance Summary
-          </h3>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-corporate text-base font-bold text-[#162642]">
+              Your Branch Performance Summary
+            </h3>
+            {onOpenArchive && (
+              <button
+                type="button"
+                onClick={onOpenArchive}
+                className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md border border-[#162642]/30 bg-[#f6f2e8] px-3 py-1.5 text-xs font-bold text-[#162642] transition hover:bg-[#ebe3d0]"
+              >
+                <Archive className="h-3.5 w-3.5 text-[#c88a18]" aria-hidden="true" />
+                <span>Solve Previous Memos</span>
+              </button>
+            )}
+          </div>
           <StatsPanel
             stats={stats}
-            todayDateKey={puzzle.dateKey}
+            todayDateKey={todayDateKey}
             gameState={gameState}
             puzzle={puzzle}
           />

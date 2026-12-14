@@ -41,24 +41,36 @@ export function ModalDialog({
 
     dialog.addEventListener('close', handleClose);
 
-    // Fallback light-dismiss for browsers without native HTMLDialogElement.prototype.closedBy
+    // Fallback light-dismiss for browsers without native HTMLDialogElement.prototype.closedBy:
+    // require both pointerdown and pointerup outside the dialog bounding box so text-selection
+    // drags ending on the backdrop do not dismiss the dialog.
     let cleanupBackdropFallback: (() => void) | undefined;
     if (!('closedBy' in HTMLDialogElement.prototype)) {
-      const handleBackdropClick = (event: MouseEvent) => {
-        if (event.target !== dialog) return;
+      const isOutside = (event: PointerEvent) => {
         const rect = dialog.getBoundingClientRect();
-        const insideBox =
-          rect.top <= event.clientY &&
-          event.clientY <= rect.top + rect.height &&
-          rect.left <= event.clientX &&
-          event.clientX <= rect.left + rect.width;
-        if (!insideBox) {
+        return (
+          event.clientX < rect.left ||
+          event.clientX > rect.right ||
+          event.clientY < rect.top ||
+          event.clientY > rect.bottom
+        );
+      };
+      let pressedOutside = false;
+      const handlePointerDown = (event: PointerEvent) => {
+        pressedOutside = isOutside(event);
+      };
+      const handlePointerUp = (event: PointerEvent) => {
+        if (pressedOutside && isOutside(event)) {
           dialog.close();
         }
+        pressedOutside = false;
       };
-      dialog.addEventListener('click', handleBackdropClick);
-      cleanupBackdropFallback = () =>
-        dialog.removeEventListener('click', handleBackdropClick);
+      dialog.addEventListener('pointerdown', handlePointerDown);
+      dialog.addEventListener('pointerup', handlePointerUp);
+      cleanupBackdropFallback = () => {
+        dialog.removeEventListener('pointerdown', handlePointerDown);
+        dialog.removeEventListener('pointerup', handlePointerUp);
+      };
     }
 
     return () => {

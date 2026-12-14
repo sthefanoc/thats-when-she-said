@@ -1,9 +1,17 @@
-import { BarChart3, Coffee, Flame, HelpCircle, UserCheck } from 'lucide-react';
+import {
+  Archive,
+  BarChart3,
+  Coffee,
+  Flame,
+  HelpCircle,
+  UserCheck,
+} from 'lucide-react';
 
 interface HeaderProps {
   puzzleNumber: number | null;
   activeEpisodeStreak: number;
   activeCharacterStreak: number;
+  onOpenArchive: () => void;
   onOpenHelp: () => void;
   onOpenStats: () => void;
 }
@@ -12,6 +20,7 @@ export function Header({
   puzzleNumber,
   activeEpisodeStreak,
   activeCharacterStreak,
+  onOpenArchive,
   onOpenHelp,
   onOpenStats,
 }: HeaderProps) {
@@ -65,6 +74,15 @@ export function Header({
               </span>
             </div>
           )}
+
+          <button
+            type="button"
+            onClick={onOpenArchive}
+            className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-md border border-white/25 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/20"
+          >
+            <Archive className="h-4 w-4 text-[#fae27a]" aria-hidden="true" />
+            <span>Archive</span>
+          </button>
 
           <button
             type="button"

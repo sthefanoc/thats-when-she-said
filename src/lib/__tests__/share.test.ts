@@ -14,7 +14,7 @@ const SAMPLE_MESSAGE = [
   'Try 2: 📄3/6 🟩🟩',
   'Bonus (Who said it): 🗣️🟩',
   '',
-  'https://thatswhenshesaid.netlify.app',
+  'https://thatswhenshesaid.com/',
 ].join('\n');
 
 describe('share utilities', () => {

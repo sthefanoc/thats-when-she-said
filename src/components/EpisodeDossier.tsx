@@ -4,6 +4,7 @@ import {
   Calendar,
   CheckCircle2,
   Clapperboard,
+  Coffee,
   FileWarning,
   PenTool,
   Star,
@@ -17,6 +18,7 @@ import {
   getTotalLinesRevealed,
   isGameFullyCompleted,
 } from '../lib/gameEngine';
+import { KOFI_URL, TIP_JAR_COPY } from '../lib/tipJar';
 import { StatsPanel } from './StatsPanel';
 
 interface EpisodeDossierProps {
@@ -234,6 +236,35 @@ export function EpisodeDossier({
             puzzle={puzzle}
           />
         </div>
+
+        {/* Voluntary Post-Game Breakroom Coffee Fund Card */}
+        <article className="@container mt-6 grid gap-3 rounded-lg border border-[#d6cebc] bg-[#f6f2e8] p-4 sm:p-5 @lg:grid-cols-[1fr_auto] @lg:items-center @lg:gap-x-5 @lg:gap-y-1">
+          <header className="@lg:col-start-1">
+            <p className="flex items-center gap-1.5 text-[11px] font-extrabold tracking-wider text-[#162642] uppercase">
+              <Coffee className="h-3.5 w-3.5 text-[#c88a18]" aria-hidden="true" />
+              <span>{TIP_JAR_COPY.badge}</span>
+            </p>
+            <h3 className="font-corporate mt-0.5 text-base font-bold text-[#162642]">
+              {TIP_JAR_COPY.heading}
+            </h3>
+          </header>
+
+          <p className="text-xs leading-relaxed text-[#5c584f] @lg:col-start-1">
+            {TIP_JAR_COPY.description}
+          </p>
+
+          <footer className="@lg:col-start-2 @lg:row-span-2 @lg:row-start-1">
+            <a
+              href={KOFI_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-10 w-full shrink-0 items-center justify-center gap-2 rounded-md border border-[#162642]/25 bg-[#fcfbf7] px-4 py-2 text-xs font-bold text-[#162642] shadow-xs transition hover:border-[#162642] hover:bg-[#ebe3d0] @lg:w-auto"
+            >
+              <Coffee className="h-4 w-4 text-[#c88a18]" aria-hidden="true" />
+              <span>{TIP_JAR_COPY.linkLabel}</span>
+            </a>
+          </footer>
+        </article>
       </div>
     </section>
   );

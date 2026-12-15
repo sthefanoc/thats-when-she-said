@@ -191,7 +191,7 @@ describe('App full daily flow with bonus round & puzzle archive', () => {
       'Try 2: 📄3/6 🟩🟩',
       'Bonus (Who said it): 🗣️🟩',
       '',
-      'https://thatswhenshesaid.netlify.app',
+      'https://thatswhenshesaid.com/',
     ]);
 
     // Header Stats modal also shares the full formatted report with app link
@@ -266,7 +266,7 @@ describe('App full daily flow with bonus round & puzzle archive', () => {
           'Try 1: 📄1/6 🟩🟩',
           'Bonus (Who said it): 🗣️🟩',
           '',
-          'https://thatswhenshesaid.netlify.app',
+          'https://thatswhenshesaid.com/',
         ].join('\n'),
       });
       expect(writeTextMock).not.toHaveBeenCalled();

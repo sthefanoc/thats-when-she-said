@@ -410,4 +410,108 @@ describe('App full daily flow with bonus round & puzzle archive', () => {
     });
     expect(screen.getByText(/I love this plasma screen/i)).toBeInTheDocument();
   });
+
+  it('shows only the subtle footer Ko-fi link during active gameplay and bonus round, reveals the post-game tip card after completion, and keeps all features free', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(
+          /Sometimes I will just stand here and watch television for hours/i,
+        ),
+      ).toBeInTheDocument();
+    });
+
+    // No floating third-party Ko-fi script or iframe widgets injected
+    expect(
+      document.querySelectorAll('script[src*="ko-fi"], iframe[src*="ko-fi"]'),
+    ).toHaveLength(0);
+
+    // During active 'playing' phase: ONLY the subtle footer Ko-fi link is rendered
+    const footerElement = screen.getByRole('contentinfo');
+    const playingLinks = screen.getAllByRole('link', {
+      name: /buy the developer a coffee on ko-fi/i,
+    });
+    expect(playingLinks).toHaveLength(1);
+    expect(footerElement).toContainElement(playingLinks[0]);
+    expect(playingLinks[0]).toHaveAttribute(
+      'href',
+      'https://ko-fi.com/sthefanoc',
+    );
+    expect(playingLinks[0]).toHaveAttribute('target', '_blank');
+    expect(playingLinks[0]).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(
+      screen.queryByText(/Breakroom Coffee Fund · Voluntary Tip Jar/i),
+    ).not.toBeInTheDocument();
+
+    // Complete episode phase -> enters 'awaiting_bonus'
+    await user.selectOptions(screen.getByLabelText(/season/i), '4');
+    await user.selectOptions(screen.getByLabelText(/^episode$/i), '9');
+    await user.click(screen.getByRole('button', { name: /submit guess/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('heading', { name: /guess who said that line/i }),
+      ).toBeInTheDocument();
+    });
+
+    // During 'awaiting_bonus' phase: post-game tip card is STILL hidden so it never distracts
+    expect(
+      screen.getAllByRole('link', {
+        name: /buy the developer a coffee on ko-fi/i,
+      }),
+    ).toHaveLength(1);
+    expect(
+      screen.queryByText(/Breakroom Coffee Fund · Voluntary Tip Jar/i),
+    ).not.toBeInTheDocument();
+
+    // Complete bonus round -> isGameFullyCompleted becomes true
+    const characterInput = screen.getByRole('combobox', {
+      name: /character name/i,
+    });
+    await user.type(characterInput, 'Mich');
+    await user.click(
+      await screen.findByRole('option', { name: /Michael Scott/i }),
+    );
+    await user.click(
+      screen.getByRole('button', { name: /submit bonus guess/i }),
+    );
+
+    // Post-game EpisodeDossier now displays the Breakroom Coffee Fund card alongside the footer link
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Breakroom Coffee Fund · Voluntary Tip Jar/i),
+      ).toBeInTheDocument();
+    });
+
+    const completedLinks = screen.getAllByRole('link', {
+      name: /buy the developer a coffee on ko-fi/i,
+    });
+    expect(completedLinks).toHaveLength(2);
+    for (const link of completedLinks) {
+      expect(link).toHaveAttribute('href', 'https://ko-fi.com/sthefanoc');
+      expect(link).toHaveAttribute('target', '_blank');
+      expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    }
+
+    expect(
+      screen.getByText(
+        /Voluntary support helps cover hosting and creator upkeep\. Every daily puzzle, streak tracker, and archived memo stays 100% free\./i,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      document.querySelectorAll('script[src*="ko-fi"], iframe[src*="ko-fi"]'),
+    ).toHaveLength(0);
+
+    // Streaks and puzzle archive remain completely ungated
+    expect(screen.getByTestId('episode-streak-value')).toHaveTextContent('1');
+    expect(screen.getByTestId('character-streak-value')).toHaveTextContent('1');
+    await user.click(
+      screen.getByRole('button', { name: /solve previous memos/i }),
+    );
+    expect(
+      screen.getByRole('list', { name: /available daily memos/i }),
+    ).toBeInTheDocument();
+  });
 });

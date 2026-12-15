@@ -9,7 +9,7 @@ import { formatShortDate } from './dateUtils';
 
 export const MAX_EXTRA_LINES = 5;
 export const MAX_ATTEMPTS = 3;
-export const SHARE_APP_URL = 'https://thatswhenshesaid.netlify.app';
+export const SHARE_APP_URL = 'https://thatswhenshesaid.com/';
 
 export function createInitialGameState(puzzle: DailyPuzzle): DailyGameState {
   const startLine = puzzle.lines[puzzle.startLineIndex];

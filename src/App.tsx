@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, Coffee, Loader2 } from 'lucide-react';
+import { AlertTriangle, Loader2 } from 'lucide-react';
 import type { DailyGameState, DailyPuzzle, UserStats } from './types/game';
 import { clampPuzzleDateKey, getLocalDateKey } from './lib/dateUtils';
 import {
@@ -316,17 +316,17 @@ export function App() {
             One new quote every day at midnight · Progress &amp; stats saved locally in
             your browser
           </p>
-          <p className="mt-1.5 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1">
-            <span>{TIP_JAR_COPY.footerPrefix}</span>
+          <p className="mt-1.5" data-testid="footer-tip-jar">
+            {TIP_JAR_COPY.footerPrefix}{' '}
             <a
               href={KOFI_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-6 items-center gap-1 py-0.5 font-semibold text-[#162642] underline decoration-[#162642]/40 underline-offset-2 transition hover:decoration-[#c88a18]"
+              className="leading-6 py-0.5 font-semibold text-[#162642] underline decoration-[#162642]/40 underline-offset-2 transition hover:decoration-[#c88a18]"
             >
-              <Coffee className="h-3.5 w-3.5 text-[#c88a18]" aria-hidden="true" />
-              <span>{TIP_JAR_COPY.linkLabel}</span>
-            </a>
+              {TIP_JAR_COPY.footerLinkLabel}
+            </a>&nbsp;
+            <span aria-hidden="true">☕</span>
           </p>
         </div>
       </footer>

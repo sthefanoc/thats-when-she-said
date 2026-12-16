@@ -90,7 +90,10 @@ describe('tipJar configuration and copy', () => {
     it('frames support strictly around voluntary hosting and creator upkeep while affirming gameplay stays 100% free', () => {
       expect(TIP_JAR_COPY.badge).toContain('Voluntary Tip Jar');
       expect(TIP_JAR_COPY.heading).toBe('Enjoying the daily memos?');
-      expect(TIP_JAR_COPY.footerPrefix).toBe('Enjoying the daily memos?');
+      expect(TIP_JAR_COPY.footerPrefix).toBe('Enjoying the game?');
+      expect(TIP_JAR_COPY.footerLinkLabel).toBe(
+        'Buy me a coffee from the Dunder Mifflin break room.',
+      );
       expect(TIP_JAR_COPY.linkLabel).toBe(
         'Buy the developer a coffee on Ko-fi',
       );

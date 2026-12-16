@@ -6,6 +6,7 @@ export interface TipJarCopy {
   readonly description: string;
   readonly linkLabel: string;
   readonly footerPrefix: string;
+  readonly footerLinkLabel: string;
 }
 
 export const TIP_JAR_COPY: TipJarCopy = Object.freeze({
@@ -14,7 +15,8 @@ export const TIP_JAR_COPY: TipJarCopy = Object.freeze({
   description:
     'Voluntary support helps cover hosting and creator upkeep. Every daily puzzle, streak tracker, and archived memo stays 100% free.',
   linkLabel: 'Buy the developer a coffee on Ko-fi',
-  footerPrefix: 'Enjoying the daily memos?',
+  footerPrefix: 'Enjoying the game?',
+  footerLinkLabel: 'Buy me a coffee from the Dunder Mifflin break room.',
 });
 
 const ALLOWED_KOFI_HOSTS = new Set(['ko-fi.com', 'www.ko-fi.com']);

@@ -430,17 +430,28 @@ describe('App full daily flow with bonus round & puzzle archive', () => {
 
     // During active 'playing' phase: ONLY the subtle footer Ko-fi link is rendered
     const footerElement = screen.getByRole('contentinfo');
-    const playingLinks = screen.getAllByRole('link', {
-      name: /buy the developer a coffee on ko-fi/i,
-    });
-    expect(playingLinks).toHaveLength(1);
-    expect(footerElement).toContainElement(playingLinks[0]);
-    expect(playingLinks[0]).toHaveAttribute(
-      'href',
-      'https://ko-fi.com/sthefanoc',
+    const footerTipJar = screen.getByTestId('footer-tip-jar');
+    expect(footerElement).toContainElement(footerTipJar);
+    expect(footerTipJar).toHaveTextContent(
+      'Enjoying the game? Buy me a coffee from the Dunder Mifflin break room. ☕',
+      { normalizeWhitespace: true },
     );
-    expect(playingLinks[0]).toHaveAttribute('target', '_blank');
-    expect(playingLinks[0]).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(footerTipJar.textContent?.match(/☕/g)).toHaveLength(1);
+    expect(footerTipJar.querySelector('svg')).toBeNull();
+
+    const footerLink = screen.getByRole('link', {
+      name: 'Buy me a coffee from the Dunder Mifflin break room.',
+    });
+    expect(footerTipJar).toContainElement(footerLink);
+    expect(footerLink).toHaveTextContent(
+      /^Buy me a coffee from the Dunder Mifflin break room\.$/,
+    );
+    expect(footerLink).toHaveAttribute('href', 'https://ko-fi.com/sthefanoc');
+    expect(footerLink).toHaveAttribute('target', '_blank');
+    expect(footerLink).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(screen.getAllByRole('link', { name: /ko-?fi|coffee/i })).toHaveLength(
+      1,
+    );
     expect(
       screen.queryByText(/Breakroom Coffee Fund · Voluntary Tip Jar/i),
     ).not.toBeInTheDocument();
@@ -457,11 +468,14 @@ describe('App full daily flow with bonus round & puzzle archive', () => {
     });
 
     // During 'awaiting_bonus' phase: post-game tip card is STILL hidden so it never distracts
+    expect(screen.getAllByRole('link', { name: /ko-?fi|coffee/i })).toHaveLength(
+      1,
+    );
     expect(
-      screen.getAllByRole('link', {
+      screen.queryByRole('link', {
         name: /buy the developer a coffee on ko-fi/i,
       }),
-    ).toHaveLength(1);
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByText(/Breakroom Coffee Fund · Voluntary Tip Jar/i),
     ).not.toBeInTheDocument();
@@ -485,10 +499,19 @@ describe('App full daily flow with bonus round & puzzle archive', () => {
       ).toBeInTheDocument();
     });
 
-    const completedLinks = screen.getAllByRole('link', {
+    const cardLink = screen.getByRole('link', {
       name: /buy the developer a coffee on ko-fi/i,
     });
-    expect(completedLinks).toHaveLength(2);
+    expect(footerElement).not.toContainElement(cardLink);
+    const completedLinks = [
+      cardLink,
+      screen.getByRole('link', {
+        name: 'Buy me a coffee from the Dunder Mifflin break room.',
+      }),
+    ];
+    expect(screen.getAllByRole('link', { name: /ko-?fi|coffee/i })).toHaveLength(
+      2,
+    );
     for (const link of completedLinks) {
       expect(link).toHaveAttribute('href', 'https://ko-fi.com/sthefanoc');
       expect(link).toHaveAttribute('target', '_blank');

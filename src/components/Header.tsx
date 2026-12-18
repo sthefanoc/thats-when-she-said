@@ -1,6 +1,8 @@
 import {
   Archive,
   BarChart3,
+  Bell,
+  BellRing,
   Coffee,
   Flame,
   HelpCircle,
@@ -11,7 +13,9 @@ interface HeaderProps {
   puzzleNumber: number | null;
   activeEpisodeStreak: number;
   activeCharacterStreak: number;
+  remindersEnabled?: boolean;
   onOpenArchive: () => void;
+  onOpenAlerts?: () => void;
   onOpenHelp: () => void;
   onOpenStats: () => void;
 }
@@ -20,7 +24,9 @@ export function Header({
   puzzleNumber,
   activeEpisodeStreak,
   activeCharacterStreak,
+  remindersEnabled = false,
   onOpenArchive,
+  onOpenAlerts,
   onOpenHelp,
   onOpenStats,
 }: HeaderProps) {
@@ -83,6 +89,21 @@ export function Header({
             <Archive className="h-4 w-4 text-[#fae27a]" aria-hidden="true" />
             <span>Archive</span>
           </button>
+
+          {onOpenAlerts && (
+            <button
+              type="button"
+              onClick={onOpenAlerts}
+              className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-md border border-white/25 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/20"
+            >
+              {remindersEnabled ? (
+                <BellRing className="h-4 w-4 text-[#fae27a]" aria-hidden="true" />
+              ) : (
+                <Bell className="h-4 w-4 text-[#fae27a]" aria-hidden="true" />
+              )}
+              <span>Alerts &amp; App</span>
+            </button>
+          )}
 
           <button
             type="button"

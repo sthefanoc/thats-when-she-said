@@ -1,15 +1,32 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, Coffee, Loader2 } from 'lucide-react';
+import { AlertTriangle, Loader2 } from 'lucide-react';
 import type { DailyGameState, DailyPuzzle, UserStats } from './types/game';
 import { clampPuzzleDateKey, getLocalDateKey } from './lib/dateUtils';
 import {
   addNextLine,
   addPreviousLine,
   createInitialGameState,
+  isGameFullyCompleted,
   submitBonusGuess,
   submitGuess,
 } from './lib/gameEngine';
 import { fetchDailyPuzzle } from './lib/puzzleLoader';
+import {
+  buildClientDailyNotificationCopy,
+  disableDailyReminder,
+  enableDailyReminder,
+  getNotificationPermission,
+  getPushSupportStatus,
+  isIosDevice,
+  isRunningStandalone,
+  loadReminderPreferences,
+  maybeDeliverLocalDailyReminder,
+  saveReminderPreferences,
+  showDailyBrowserNotification,
+  syncReminderSubscriptionState,
+  type BeforeInstallPromptEvent,
+  type ReminderPreferences,
+} from './lib/pwaAndNotifications';
 import {
   getEffectiveCharacterStreak,
   getEffectiveEpisodeStreak,
@@ -20,6 +37,7 @@ import {
   saveUserStats,
 } from './lib/storage';
 import { KOFI_URL, TIP_JAR_COPY } from './lib/tipJar';
+import { AppAlertsDialog } from './components/AppAlertsDialog';
 import { ArchiveDialog } from './components/ArchiveDialog';
 import { ArchiveNavBar } from './components/ArchiveNavBar';
 import { AttemptLog } from './components/AttemptLog';
@@ -47,8 +65,104 @@ export function App() {
   const [guessError, setGuessError] = useState<string | null>(null);
   const [bonusError, setBonusError] = useState<string | null>(null);
   const [archiveOpen, setArchiveOpen] = useState(false);
+  const [alertsOpen, setAlertsOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
+  const [deferredInstallPrompt, setDeferredInstallPrompt] =
+    useState<BeforeInstallPromptEvent | null>(null);
+  const [isStandalone, setIsStandalone] = useState(() => isRunningStandalone());
+  const [reminderPrefs, setReminderPrefs] = useState<ReminderPreferences>(() =>
+    loadReminderPreferences(),
+  );
+  const [notificationPermission, setNotificationPermission] = useState<
+    NotificationPermission | 'unsupported'
+  >(() => getNotificationPermission());
+  const [alertsBusy, setAlertsBusy] = useState(false);
+  const [alertsFeedback, setAlertsFeedback] = useState<{
+    message: string;
+    tone: 'success' | 'warning';
+  } | null>(null);
+
+  // Listen for browser PWA install readiness and standalone display-mode changes
+  useEffect(() => {
+    const handleBeforeInstallPrompt = (event: Event) => {
+      event.preventDefault();
+      setDeferredInstallPrompt(event as BeforeInstallPromptEvent);
+    };
+
+    const handleAppInstalled = () => {
+      setDeferredInstallPrompt(null);
+      setIsStandalone(true);
+      setAlertsFeedback({
+        message: 'App installed on your device!',
+        tone: 'success',
+      });
+    };
+
+    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    window.addEventListener('appinstalled', handleAppInstalled);
+
+    const mediaQuery =
+      typeof window.matchMedia === 'function'
+        ? window.matchMedia('(display-mode: standalone)')
+        : null;
+    const handleDisplayModeChange = () => {
+      setIsStandalone(isRunningStandalone());
+    };
+    mediaQuery?.addEventListener?.('change', handleDisplayModeChange);
+
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+      window.removeEventListener('appinstalled', handleAppInstalled);
+      mediaQuery?.removeEventListener?.('change', handleDisplayModeChange);
+    };
+  }, []);
+
+  // Reconcile existing reminder subscription state & timezone on startup
+  useEffect(() => {
+    let cancelled = false;
+    void syncReminderSubscriptionState().then((synced) => {
+      if (!cancelled) {
+        setReminderPrefs(synced);
+        setNotificationPermission(getNotificationPermission());
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const todayState = allPuzzleStates[todayDateKey];
+  const isTodayCompleted = todayState ? isGameFullyCompleted(todayState) : false;
+
+  // Local 9:00 AM fallback check when reminder mode is 'local' (e.g., local dev / non-push environment)
+  useEffect(() => {
+    if (!reminderPrefs.enabled || reminderPrefs.mode !== 'local') return;
+
+    let cancelled = false;
+    const checkLocalReminder = () => {
+      void maybeDeliverLocalDailyReminder({
+        prefs: reminderPrefs,
+        todayDateKey,
+        isTodayCompleted,
+      }).then((updated) => {
+        if (
+          !cancelled &&
+          updated.lastLocalNotifiedDateKey !==
+            reminderPrefs.lastLocalNotifiedDateKey
+        ) {
+          setReminderPrefs(updated);
+        }
+      });
+    };
+
+    checkLocalReminder();
+    const timer = window.setInterval(checkLocalReminder, 60_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [isTodayCompleted, reminderPrefs, todayDateKey]);
 
   // Detect local midnight rollover if the tab remains open across days
   useEffect(() => {
@@ -209,6 +323,95 @@ export function App() {
     saveUserStats(updatedStats);
   };
 
+  const handleInstallApp = async () => {
+    if (!deferredInstallPrompt) {
+      setAlertsOpen(true);
+      return;
+    }
+
+    setAlertsBusy(true);
+    try {
+      await deferredInstallPrompt.prompt();
+      const choice = await deferredInstallPrompt.userChoice;
+      setDeferredInstallPrompt(null);
+      if (choice.outcome === 'accepted') {
+        setIsStandalone(true);
+        setAlertsFeedback({
+          message: 'App installation accepted!',
+          tone: 'success',
+        });
+      }
+    } catch {
+      setDeferredInstallPrompt(null);
+    } finally {
+      setAlertsBusy(false);
+    }
+  };
+
+  const handleEnableReminders = async (fromPostGameCard = false) => {
+    setAlertsBusy(true);
+    try {
+      const { result, preferences } = await enableDailyReminder({
+        completedDateKey: isTodayCompleted ? todayDateKey : undefined,
+      });
+      setReminderPrefs(preferences);
+      setNotificationPermission(getNotificationPermission());
+      setAlertsFeedback({
+        message: result.message,
+        tone: result.ok ? 'success' : 'warning',
+      });
+      if (fromPostGameCard && !result.ok) {
+        setAlertsOpen(true);
+      }
+    } finally {
+      setAlertsBusy(false);
+    }
+  };
+
+  const handleDisableReminders = async () => {
+    setAlertsBusy(true);
+    try {
+      const nextPrefs = await disableDailyReminder();
+      setReminderPrefs(nextPrefs);
+      setNotificationPermission(getNotificationPermission());
+      setAlertsFeedback({
+        message:
+          'Daily 9:00 AM reminders turned off and your push subscription was deleted.',
+        tone: 'success',
+      });
+    } finally {
+      setAlertsBusy(false);
+    }
+  };
+
+  const handleSendTestNotification = async () => {
+    setAlertsBusy(true);
+    try {
+      const copy = buildClientDailyNotificationCopy(todayDateKey);
+      const sent = await showDailyBrowserNotification({
+        ...copy,
+        tag: 'twss-daily-memo-test',
+      });
+      setAlertsFeedback({
+        message: sent
+          ? 'Test memo notification sent! Check your system notification banner.'
+          : 'Could not display test notification. Verify browser/OS notification permissions.',
+        tone: sent ? 'success' : 'warning',
+      });
+    } finally {
+      setAlertsBusy(false);
+    }
+  };
+
+  const handleDismissPostGameDispatch = () => {
+    const nextPrefs: ReminderPreferences = {
+      ...reminderPrefs,
+      postGamePromptDismissed: true,
+    };
+    setReminderPrefs(nextPrefs);
+    saveReminderPreferences(nextPrefs);
+  };
+
   const activeEpisodeStreak = getEffectiveEpisodeStreak(stats, todayDateKey);
   const activeCharacterStreak = getEffectiveCharacterStreak(stats, todayDateKey);
 
@@ -222,7 +425,12 @@ export function App() {
         puzzleNumber={isPuzzleReady ? puzzle.puzzleNumber : null}
         activeEpisodeStreak={activeEpisodeStreak}
         activeCharacterStreak={activeCharacterStreak}
+        remindersEnabled={reminderPrefs.enabled}
         onOpenArchive={() => setArchiveOpen(true)}
+        onOpenAlerts={() => {
+          setAlertsFeedback(null);
+          setAlertsOpen(true);
+        }}
         onOpenHelp={() => setHelpOpen(true)}
         onOpenStats={() => setStatsOpen(true)}
       />
@@ -297,6 +505,13 @@ export function App() {
               stats={stats}
               todayDateKey={todayDateKey}
               onOpenArchive={() => setArchiveOpen(true)}
+              showPostGameDispatchCard={!reminderPrefs.postGamePromptDismissed}
+              isStandalone={isStandalone}
+              remindersEnabled={reminderPrefs.enabled}
+              canPromptInstall={deferredInstallPrompt !== null}
+              onEnableReminders={() => void handleEnableReminders(true)}
+              onInstallOrOpenAlerts={() => void handleInstallApp()}
+              onDismissDispatchCard={handleDismissPostGameDispatch}
             />
 
             <AttemptLog
@@ -316,17 +531,17 @@ export function App() {
             One new quote every day at midnight · Progress &amp; stats saved locally in
             your browser
           </p>
-          <p className="mt-1.5 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1">
-            <span>{TIP_JAR_COPY.footerPrefix}</span>
+          <p className="mt-1.5" data-testid="footer-tip-jar">
+            {TIP_JAR_COPY.footerPrefix}{' '}
             <a
               href={KOFI_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-6 items-center gap-1 py-0.5 font-semibold text-[#162642] underline decoration-[#162642]/40 underline-offset-2 transition hover:decoration-[#c88a18]"
+              className="leading-6 py-0.5 font-semibold text-[#162642] underline decoration-[#162642]/40 underline-offset-2 transition hover:decoration-[#c88a18]"
             >
-              <Coffee className="h-3.5 w-3.5 text-[#c88a18]" aria-hidden="true" />
-              <span>{TIP_JAR_COPY.linkLabel}</span>
-            </a>
+              {TIP_JAR_COPY.footerLinkLabel}
+            </a>&nbsp;
+            <span aria-hidden="true">☕</span>
           </p>
         </div>
       </footer>
@@ -339,6 +554,24 @@ export function App() {
         stats={stats}
         allPuzzleStates={allPuzzleStates}
         onSelectDate={handleSelectDate}
+      />
+
+      <AppAlertsDialog
+        isOpen={alertsOpen}
+        onClose={() => setAlertsOpen(false)}
+        isStandalone={isStandalone}
+        canPromptInstall={deferredInstallPrompt !== null}
+        isIos={isIosDevice()}
+        pushSupportStatus={getPushSupportStatus()}
+        notificationPermission={notificationPermission}
+        reminderPrefs={reminderPrefs}
+        isBusy={alertsBusy}
+        feedbackMessage={alertsFeedback?.message ?? null}
+        feedbackTone={alertsFeedback?.tone ?? null}
+        onInstallClick={() => void handleInstallApp()}
+        onEnableReminders={() => void handleEnableReminders(false)}
+        onDisableReminders={() => void handleDisableReminders()}
+        onSendTestNotification={() => void handleSendTestNotification()}
       />
 
       <HowToPlayDialog isOpen={helpOpen} onClose={() => setHelpOpen(false)} />

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DailyPuzzle } from '../types/game';
@@ -430,17 +430,28 @@ describe('App full daily flow with bonus round & puzzle archive', () => {
 
     // During active 'playing' phase: ONLY the subtle footer Ko-fi link is rendered
     const footerElement = screen.getByRole('contentinfo');
-    const playingLinks = screen.getAllByRole('link', {
-      name: /buy the developer a coffee on ko-fi/i,
-    });
-    expect(playingLinks).toHaveLength(1);
-    expect(footerElement).toContainElement(playingLinks[0]);
-    expect(playingLinks[0]).toHaveAttribute(
-      'href',
-      'https://ko-fi.com/sthefanoc',
+    const footerTipJar = screen.getByTestId('footer-tip-jar');
+    expect(footerElement).toContainElement(footerTipJar);
+    expect(footerTipJar).toHaveTextContent(
+      'Enjoying the game? Buy me a coffee from the Dunder Mifflin break room. ☕',
+      { normalizeWhitespace: true },
     );
-    expect(playingLinks[0]).toHaveAttribute('target', '_blank');
-    expect(playingLinks[0]).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(footerTipJar.textContent?.match(/☕/g)).toHaveLength(1);
+    expect(footerTipJar.querySelector('svg')).toBeNull();
+
+    const footerLink = screen.getByRole('link', {
+      name: 'Buy me a coffee from the Dunder Mifflin break room.',
+    });
+    expect(footerTipJar).toContainElement(footerLink);
+    expect(footerLink).toHaveTextContent(
+      /^Buy me a coffee from the Dunder Mifflin break room\.$/,
+    );
+    expect(footerLink).toHaveAttribute('href', 'https://ko-fi.com/sthefanoc');
+    expect(footerLink).toHaveAttribute('target', '_blank');
+    expect(footerLink).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(screen.getAllByRole('link', { name: /ko-?fi|coffee/i })).toHaveLength(
+      1,
+    );
     expect(
       screen.queryByText(/Breakroom Coffee Fund · Voluntary Tip Jar/i),
     ).not.toBeInTheDocument();
@@ -457,11 +468,14 @@ describe('App full daily flow with bonus round & puzzle archive', () => {
     });
 
     // During 'awaiting_bonus' phase: post-game tip card is STILL hidden so it never distracts
+    expect(screen.getAllByRole('link', { name: /ko-?fi|coffee/i })).toHaveLength(
+      1,
+    );
     expect(
-      screen.getAllByRole('link', {
+      screen.queryByRole('link', {
         name: /buy the developer a coffee on ko-fi/i,
       }),
-    ).toHaveLength(1);
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByText(/Breakroom Coffee Fund · Voluntary Tip Jar/i),
     ).not.toBeInTheDocument();
@@ -485,10 +499,19 @@ describe('App full daily flow with bonus round & puzzle archive', () => {
       ).toBeInTheDocument();
     });
 
-    const completedLinks = screen.getAllByRole('link', {
+    const cardLink = screen.getByRole('link', {
       name: /buy the developer a coffee on ko-fi/i,
     });
-    expect(completedLinks).toHaveLength(2);
+    expect(footerElement).not.toContainElement(cardLink);
+    const completedLinks = [
+      cardLink,
+      screen.getByRole('link', {
+        name: 'Buy me a coffee from the Dunder Mifflin break room.',
+      }),
+    ];
+    expect(screen.getAllByRole('link', { name: /ko-?fi|coffee/i })).toHaveLength(
+      2,
+    );
     for (const link of completedLinks) {
       expect(link).toHaveAttribute('href', 'https://ko-fi.com/sthefanoc');
       expect(link).toHaveAttribute('target', '_blank');
@@ -513,5 +536,152 @@ describe('App full daily flow with bonus round & puzzle archive', () => {
     expect(
       screen.getByRole('list', { name: /available daily memos/i }),
     ).toBeInTheDocument();
+  });
+
+  it('supports installing the PWA from the Alerts & App dialog and enabling or dismissing 9:00 AM daily reminders after a puzzle', async () => {
+    const user = userEvent.setup();
+    const promptMock = vi.fn().mockResolvedValue(undefined);
+    const showNotificationMock = vi.fn().mockResolvedValue(undefined);
+    const originalNotification = globalThis.Notification;
+    const originalServiceWorker = navigator.serviceWorker;
+    const originalFetch = globalThis.fetch;
+
+    Object.defineProperty(globalThis, 'Notification', {
+      value: {
+        permission: 'default',
+        requestPermission: vi.fn().mockImplementation(async () => {
+          (
+            globalThis.Notification as unknown as { permission: string }
+          ).permission = 'granted';
+          return 'granted';
+        }),
+      },
+      configurable: true,
+      writable: true,
+    });
+    Object.defineProperty(navigator, 'serviceWorker', {
+      value: {
+        register: vi.fn().mockResolvedValue({
+          showNotification: showNotificationMock,
+        }),
+        getRegistration: vi.fn().mockResolvedValue({
+          showNotification: showNotificationMock,
+        }),
+      },
+      configurable: true,
+    });
+    globalThis.fetch = vi
+      .fn()
+      .mockResolvedValue(new Response(null, { status: 503 })) as unknown as typeof fetch;
+
+    try {
+      render(<App />);
+
+      await waitFor(() => {
+        expect(
+          screen.getByText(
+            /Sometimes I will just stand here and watch television for hours/i,
+          ),
+        ).toBeInTheDocument();
+      });
+
+      // Post-game Morning Dispatch card is hidden during active gameplay
+      expect(
+        screen.queryByTestId('post-game-dispatch-card'),
+      ).not.toBeInTheDocument();
+
+      // Dispatch browser beforeinstallprompt event
+      const installEvent = new Event('beforeinstallprompt', {
+        cancelable: true,
+      });
+      Object.assign(installEvent, {
+        prompt: promptMock,
+        userChoice: Promise.resolve({
+          outcome: 'accepted',
+          platform: 'web',
+        }),
+      });
+      act(() => {
+        window.dispatchEvent(installEvent);
+      });
+
+      // Open Alerts & App modal from Header and trigger Install App
+      await user.click(screen.getByRole('button', { name: /alerts & app/i }));
+      const installButton = await screen.findByRole('button', {
+        name: /^install app$/i,
+      });
+      await user.click(installButton);
+      expect(promptMock).toHaveBeenCalledTimes(1);
+      await waitFor(() => {
+        expect(
+          screen.getByText(/app installation accepted!/i),
+        ).toBeInTheDocument();
+      });
+      await user.click(screen.getByRole('button', { name: /close dialog/i }));
+
+      // Solve today's puzzle + bonus round to reveal post-game Morning Dispatch card
+      await user.selectOptions(screen.getByLabelText(/season/i), '4');
+      await user.selectOptions(screen.getByLabelText(/^episode$/i), '9');
+      await user.click(screen.getByRole('button', { name: /submit guess/i }));
+
+      const characterInput = await screen.findByRole('combobox', {
+        name: /character name/i,
+      });
+      await user.type(characterInput, 'Mich');
+      await user.click(
+        await screen.findByRole('option', { name: /Michael Scott/i }),
+      );
+      await user.click(
+        screen.getByRole('button', { name: /submit bonus guess/i }),
+      );
+
+      const dispatchCard = await screen.findByTestId('post-game-dispatch-card');
+      expect(dispatchCard).toHaveTextContent(
+        /Never Miss Tomorrow’s 9:00 AM Memo/i,
+      );
+
+      // Enable 9 AM reminders directly from the post-game card
+      await user.click(
+        within(dispatchCard).getByRole('button', { name: /notify me at 9 am/i }),
+      );
+
+      // Since the app is now BOTH installed and subscribed to 9 AM reminders, the post-game prompt hides automatically
+      await waitFor(() => {
+        expect(
+          screen.queryByTestId('post-game-dispatch-card'),
+        ).not.toBeInTheDocument();
+      });
+
+      // Open Alerts & App modal to verify active status, send a test notification, and turn off reminders
+      await user.click(screen.getByRole('button', { name: /alerts & app/i }));
+      expect(screen.getByText('Active')).toBeInTheDocument();
+
+      await user.click(
+        screen.getByRole('button', { name: /send test notification/i }),
+      );
+      expect(showNotificationMock).toHaveBeenCalledTimes(1);
+
+      await user.click(
+        screen.getByRole('button', { name: /turn off reminders/i }),
+      );
+      await waitFor(() => {
+        expect(
+          screen.getByRole('button', {
+            name: /enable 9:00 am daily reminder/i,
+          }),
+        ).toBeInTheDocument();
+      });
+    } finally {
+      Object.defineProperty(globalThis, 'Notification', {
+        value: originalNotification,
+        configurable: true,
+        writable: true,
+      });
+      Object.defineProperty(navigator, 'serviceWorker', {
+        value: originalServiceWorker,
+        configurable: true,
+      });
+      globalThis.fetch = originalFetch;
+    }
   });
 });

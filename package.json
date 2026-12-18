@@ -10,7 +10,9 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "icons:generate": "node scripts/generate-pwa-icons.mjs",
+    "push:generate-vapid": "node scripts/generate-vapid-keys.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.511.0",

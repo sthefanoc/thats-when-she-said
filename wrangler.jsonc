@@ -1,0 +1,25 @@
+{
+  "name": "thats-when-she-said",
+  "main": "worker/index.ts",
+  "compatibility_date": "2025-03-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS"
+  },
+  "triggers": {
+    "crons": ["*/30 * * * *"]
+  },
+  "vars": {
+    "VAPID_SUBJECT": "https://thatswhenshesaid.com"
+  }
+  // Bind your Cloudflare KV namespace for storing 9 AM Web Push subscriptions:
+  // "kv_namespaces": [
+  //   {
+  //     "binding": "PUSH_SUBSCRIPTIONS",
+  //     "id": "<YOUR_CLOUDFLARE_KV_NAMESPACE_ID>"
+  //   }
+  // ]
+  // And set VAPID secrets (generate with `pnpm push:generate-vapid`):
+  //   npx wrangler secret put VAPID_PUBLIC_KEY
+  //   npx wrangler secret put VAPID_PRIVATE_KEY
+}

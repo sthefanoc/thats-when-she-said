@@ -120,30 +120,11 @@ const COLORS = {
   paper: [253, 251, 245, 255], // #FDFBF5
   goldBorder: [200, 138, 24, 255], // #C88A18
   goldBright: [250, 226, 122, 255], // #FAE27A
-  white: [255, 255, 255, 255],
   transparent: [0, 0, 0, 0],
 };
 
 function sampleArtwork(ux, uy, mode) {
   // Coordinate system matches 64x64 viewBox of public/favicon.svg
-  if (mode === 'badge') {
-    // Monochrome white silhouette on transparent background for Android status bar badge
-    const inPaper = sdRoundedRect(ux, uy, 8, 8, 40, 48, 4) <= 0;
-    const inLine1 = sdSegment(ux, uy, 15, 19, 40, 19) <= 2.0;
-    const inLine2 = sdSegment(ux, uy, 15, 27, 40, 27) <= 2.0;
-    const inLine3 = sdSegment(ux, uy, 15, 35, 31, 35) <= 2.0;
-    const inMugCutout = sdRoundedRect(ux, uy, 28, 30, 27, 25, 4) <= 0;
-    const inMugBody = sdRoundedRect(ux, uy, 31, 33, 22, 20, 3) <= 0;
-    const handleOuter = sdRoundedRect(ux, uy, 51, 36, 10, 13, 3.5) <= 0;
-    const handleInner = sdRoundedRect(ux, uy, 53, 38.6, 5.2, 7.8, 1.6) <= 0;
-    const inHandle = handleOuter && !handleInner;
-
-    if ((inPaper && !inLine1 && !inLine2 && !inLine3 && !inMugCutout) || inMugBody || inHandle) {
-      return COLORS.white;
-    }
-    return COLORS.transparent;
-  }
-
   let color = COLORS.transparent;
 
   if (mode === 'maskable' || mode === 'apple') {
@@ -264,7 +245,6 @@ const targets = [
   { file: 'icon-512.png', size: 512, mode: 'any' },
   { file: 'icon-maskable-512.png', size: 512, mode: 'maskable' },
   { file: 'apple-touch-icon.png', size: 180, mode: 'apple' },
-  { file: 'notification-badge-96.png', size: 96, mode: 'badge' },
 ];
 
 for (const target of targets) {

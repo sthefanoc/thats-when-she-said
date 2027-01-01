@@ -2,7 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
 import App from './App';
-import { registerAppServiceWorker } from './lib/pwaAndNotifications';
+import { registerAppServiceWorker } from './lib/pwa';
 
 if (import.meta.env.MODE !== 'test' && typeof window !== 'undefined') {
   window.addEventListener('load', () => {

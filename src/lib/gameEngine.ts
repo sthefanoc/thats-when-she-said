@@ -5,7 +5,7 @@ import type {
   TranscriptLine,
 } from '../types/game';
 import { isCharacterGuessCorrect, resolveCharacterName } from './characters';
-import { formatShortDate } from './dateUtils';
+import { formatShortDate, getLocalDateKey } from './dateUtils';
 
 export const MAX_EXTRA_LINES = 5;
 export const MAX_ATTEMPTS = 3;
@@ -268,9 +268,8 @@ export function buildShareSummary(
 
   const matchingPuzzle =
     puzzle && puzzle.puzzleNumber === state.puzzleNumber ? puzzle : null;
-  const formattedDate = formatShortDate(
-    matchingPuzzle?.dateKey ?? state.dateKey,
-  );
+  const dateKey = matchingPuzzle?.dateKey ?? state.dateKey;
+  const formattedDate = formatShortDate(dateKey);
   const dateLabel = formattedDate ? ` · ${formattedDate}` : '';
 
   const header = `That's When She Said #${state.puzzleNumber}${dateLabel} ☕📎 (${outcome})`;
@@ -303,7 +302,10 @@ export function buildShareSummary(
     }
   }
 
-  lines.push(...resultLines, '', SHARE_APP_URL);
+  const shareUrl = formattedDate && dateKey < getLocalDateKey()
+    ? `${SHARE_APP_URL}?puzzle=${state.puzzleNumber}`
+    : SHARE_APP_URL;
+  lines.push(...resultLines, '', shareUrl);
 
   return lines.join('\n');
 }

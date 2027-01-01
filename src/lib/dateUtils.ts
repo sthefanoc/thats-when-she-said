@@ -80,6 +80,13 @@ export function getPuzzleNumberForDate(dateKey: string): number {
   return Math.max(1, daysSinceEpoch + 1);
 }
 
+export function getSharedPuzzleDate(value: string | null, today: string): string {
+  if (!value || !/^[1-9]\d*$/.test(value)) return today;
+  const number = Number(value);
+  if (number >= getPuzzleNumberForDate(today)) return today;
+  return addCalendarDays(EPOCH_DATE_KEY, number - 1);
+}
+
 /**
  * Returns all playable puzzle dates from `todayDateKey` back to `EPOCH_DATE_KEY` (newest first).
  */

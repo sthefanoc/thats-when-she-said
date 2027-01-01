@@ -1,4 +1,4 @@
-const CACHE_NAME = 'twss-shell-v1';
+const CACHE_NAME = 'twss-shell-v2';
 const APP_SHELL_URLS = [
   '/',
   '/index.html',
@@ -8,17 +8,7 @@ const APP_SHELL_URLS = [
   '/icons/icon-512.png',
   '/icons/icon-maskable-512.png',
   '/icons/apple-touch-icon.png',
-  '/icons/notification-badge-96.png',
 ];
-
-const DEFAULT_NOTIFICATION = {
-  title: "That's When She Said",
-  body: "Today's daily guess is available! Can you name the episode in 3 tries?",
-  icon: '/icons/icon-192.png',
-  badge: '/icons/notification-badge-96.png',
-  tag: 'twss-daily-memo',
-  url: '/',
-};
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -125,90 +115,4 @@ self.addEventListener('fetch', (event) => {
       }),
     );
   }
-});
-
-function parsePushPayload(pushData) {
-  if (!pushData) {
-    return DEFAULT_NOTIFICATION;
-  }
-
-  try {
-    const parsed = pushData.json();
-    if (parsed && typeof parsed === 'object') {
-      return {
-        title:
-          typeof parsed.title === 'string' && parsed.title.trim().length > 0
-            ? parsed.title.trim()
-            : DEFAULT_NOTIFICATION.title,
-        body:
-          typeof parsed.body === 'string' && parsed.body.trim().length > 0
-            ? parsed.body.trim()
-            : DEFAULT_NOTIFICATION.body,
-        icon:
-          typeof parsed.icon === 'string' && parsed.icon.startsWith('/')
-            ? parsed.icon
-            : DEFAULT_NOTIFICATION.icon,
-        badge:
-          typeof parsed.badge === 'string' && parsed.badge.startsWith('/')
-            ? parsed.badge
-            : DEFAULT_NOTIFICATION.badge,
-        tag:
-          typeof parsed.tag === 'string' && parsed.tag.trim().length > 0
-            ? parsed.tag.trim()
-            : DEFAULT_NOTIFICATION.tag,
-        url:
-          typeof parsed.url === 'string' && parsed.url.startsWith('/')
-            ? parsed.url
-            : DEFAULT_NOTIFICATION.url,
-      };
-    }
-  } catch {
-    try {
-      const text = pushData.text();
-      if (text && text.trim().length > 0) {
-        return {
-          ...DEFAULT_NOTIFICATION,
-          body: text.trim(),
-        };
-      }
-    } catch {
-      // Fall back to default daily memo message
-    }
-  }
-
-  return DEFAULT_NOTIFICATION;
-}
-
-self.addEventListener('push', (event) => {
-  const payload = parsePushPayload(event.data);
-  event.waitUntil(
-    self.registration.showNotification(payload.title, {
-      body: payload.body,
-      icon: payload.icon,
-      badge: payload.badge,
-      tag: payload.tag,
-      renotify: false,
-      data: { url: payload.url },
-    }),
-  );
-});
-
-self.addEventListener('notificationclick', (event) => {
-  event.notification.close();
-  const rawUrl = event.notification?.data?.url;
-  const targetPath = typeof rawUrl === 'string' && rawUrl.startsWith('/') ? rawUrl : '/';
-  const targetUrl = new URL(targetPath, self.location.origin).href;
-
-  event.waitUntil(
-    self.clients
-      .matchAll({ type: 'window', includeUncontrolled: true })
-      .then((windowClients) => {
-        for (const client of windowClients) {
-          if (new URL(client.url).origin === self.location.origin && 'focus' in client) {
-            return client.focus();
-          }
-        }
-        return self.clients.openWindow(targetUrl);
-      }),
-  );
 });

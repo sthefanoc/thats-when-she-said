@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle, Loader2 } from 'lucide-react';
 import type { DailyGameState, DailyPuzzle, UserStats } from './types/game';
-import { clampPuzzleDateKey, getLocalDateKey } from './lib/dateUtils';
+import { clampPuzzleDateKey, getLocalDateKey, getSharedPuzzleDate } from './lib/dateUtils';
 import {
   addNextLine,
   addPreviousLine,
@@ -41,7 +41,9 @@ import { TranscriptMemo } from './components/TranscriptMemo';
 export function App() {
   const [initialStorage] = useState(() => reconcileScheduleMigration());
   const [todayDateKey, setTodayDateKey] = useState(() => getLocalDateKey());
-  const [selectedDateKey, setSelectedDateKey] = useState(() => getLocalDateKey());
+  const [selectedDateKey, setSelectedDateKey] = useState(() =>
+    getSharedPuzzleDate(new URLSearchParams(window.location.search).get('puzzle'), todayDateKey),
+  );
   const [loadedDateKey, setLoadedDateKey] = useState<string | null>(null);
   const [puzzle, setPuzzle] = useState<DailyPuzzle | null>(null);
   const [gameState, setGameState] = useState<DailyGameState | null>(null);
@@ -191,6 +193,11 @@ export function App() {
     setGuessError(null);
     setBonusError(null);
     setLoadError(null);
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('puzzle')) {
+      url.searchParams.delete('puzzle');
+      window.history.replaceState(window.history.state, '', url);
+    }
     setSelectedDateKey(clamped);
   };
 

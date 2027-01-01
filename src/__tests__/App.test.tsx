@@ -90,6 +90,22 @@ describe('App full daily flow with bonus round & puzzle archive', () => {
     );
   });
 
+  it.each([
+    ['1', '2026-01-01'],
+    ['347', '2026-12-13'],
+    ['0', '2026-12-14'],
+    ['1abc', '2026-12-14'],
+    ['349', '2026-12-14'],
+  ])('opens the playable date for ?puzzle=%s', async (value, expected) => {
+    window.history.replaceState(null, '', `/?puzzle=${value}`);
+    try {
+      render(<App />);
+      await waitFor(() => expect(puzzleLoader.fetchDailyPuzzle).toHaveBeenCalledWith(expected));
+    } finally {
+      window.history.replaceState(null, '', '/');
+    }
+  });
+
   it('keeps speakers masked until bonus round is completed, supports character autocomplete, tracks separate streaks, and shares bonus result', async () => {
     const user = userEvent.setup();
     const writeTextMock = vi.fn().mockResolvedValue(undefined);

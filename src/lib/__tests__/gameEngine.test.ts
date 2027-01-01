@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DailyPuzzle } from '../../types/game';
 import {
   MAX_ATTEMPTS,
@@ -59,6 +59,18 @@ function createMockPuzzle(): DailyPuzzle {
 }
 
 describe('gameEngine', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 13, 12));
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('links past results to their puzzle number', () => {
+    const puzzle = { ...createMockPuzzle(), dateKey: '2026-01-01' };
+    const summary = buildShareSummary(createInitialGameState(puzzle), puzzle);
+    expect(summary.split('\n').at(-1)).toBe(`${SHARE_APP_URL}?puzzle=1`);
+  });
+
   it('starts with 1 sentence revealed and anonymizes starting speaker as Speaker A', () => {
     const puzzle = createMockPuzzle();
     const state = createInitialGameState(puzzle);
